@@ -1,4 +1,4 @@
-"""Terminy i dokumenty: kreator listy dokumentów, kalkulator terminów (+ plik .ics), kalkulator PCC-3.
+"""Terminy i dokumenty: kreator listy dokumentów (pobranie wypełnionej listy), kalkulator terminów rejestracji i wyrejestrowania (+ plik .ics), kalkulator PCC-3.
 
 Narzędzia nie wywołują modelu i nie zbierają danych osobowych – wszystko liczy się w przeglądarce użytkownika / sesji.
 Treść list pochodzi z tych samych szablonów co odpowiedzi czatu (jedno źródło prawdy: baza wiedzy W1–W7).
@@ -72,33 +72,61 @@ with tab_list:
             items.append(("Opłata za rejestrację", ["opłaty dla auta sprowadzonego z zagranicy nie ma w zatwierdzonej bazie wiedzy – potwierdź w wydziale komunikacji"]))
         items.append(("Terminy", [f"wniosek o rejestrację: {tools.REG_DAYS} dni od zakupu / sprowadzenia (90 dni dla przedsiębiorców prowadzących obrót pojazdami)"]))
 
-        out_lines = [f"Lista dokumentów – {origin.lower()}", ""]
+        groups: tools.Checklist = []
         for gi, (title, entries) in enumerate(items):
             st.markdown(f"**{title}**")
-            out_lines.append(title)
+            marked = []
             for ei, entry in enumerate(entries):
-                st.checkbox(entry, key=f"chk_{gi}_{ei}_{origin}_{who}_{seller}_{plates}")
-                out_lines.append(f"[ ] {entry}")
-            out_lines.append("")
-        out_lines.append("Źródła: gov.pl, podatki.gov.pl, PUESC. Ostateczne wymagania potwierdza wydział komunikacji.")
-        st.download_button("Pobierz listę do wydrukowania (.txt)", "\n".join(out_lines), file_name="lista-dokumentow.txt",
-                           icon=":material/download:")
+                done = st.checkbox(entry, key=f"chk_{gi}_{ei}_{origin}_{who}_{seller}_{plates}")
+                marked.append((entry, done))
+            groups.append((title, marked))
+        done_n, total_n = tools.checklist_stats(groups)
+        st.progress(done_n / total_n if total_n else 0.0, text=f"Wykonano {done_n} z {total_n}")
+        notes = st.text_area("Własne notatki (opcjonalnie)", key="k_notes", height=90,
+                             help="Notatka trafia wyłącznie do pobieranego pliku. Nie wpisuj danych osobowych (PESEL, VIN, adres).")
+        title_txt = f"Lista dokumentów – {origin.lower()}"
+        footer = "Źródła: gov.pl, podatki.gov.pl, PUESC. Ostateczne wymagania potwierdza wydział komunikacji."
+        d1, d2 = st.columns(2)
+        with d1:
+            st.download_button("Pobierz wypełnioną listę (.txt)", tools.checklist_txt(title_txt, groups, notes, footer),
+                               file_name="lista-dokumentow.txt", mime="text/plain", icon=":material/download:", width="stretch")
+        with d2:
+            st.download_button("Pobierz do wydruku / PDF (.html)", tools.checklist_html(title_txt, groups, notes, footer),
+                               file_name="lista-dokumentow.html", mime="text/html", icon=":material/print:", width="stretch")
+        st.caption("Pliki zawierają Twoje odhaczenia i notatki z tej sesji. Plik .html otwórz w przeglądarce i wybierz Drukuj → Zapisz jako PDF.")
 
 # ------------------------------------------------------------------ kalkulator terminów
 with tab_dates:
-    st.subheader("Do kiedy muszę zarejestrować auto?")
-    c1, c2 = st.columns(2)
-    with c1:
-        purchase = st.date_input("Data zakupu lub sprowadzenia auta", value=tools.today(), max_value=tools.today(),
-                                 format="DD.MM.YYYY", key="d_purchase")
-    with c2:
-        business = st.checkbox("Jestem przedsiębiorcą prowadzącym obrót pojazdami (termin 90 dni)", key="d_business")
-    private = st.checkbox("Kupiono od osoby prywatnej (obowiązuje deklaracja PCC-3)", value=True, key="d_private")
-
-    reg = tools.registration_deadline(purchase, business)
-    rows = [reg]
-    if private:
-        rows.append(tools.pcc_deadline(purchase))
+    kind = st.radio("Jaki termin chcesz ustalić?",
+                    ["Rejestracja auta (kupno / sprowadzenie)", "Wyrejestrowanie auta (sprzedaż / zbycie)", "Oba terminy"],
+                    key="d_kind", horizontal=True)
+    want_reg = kind != "Wyrejestrowanie auta (sprzedaż / zbycie)"
+    want_dereg = kind != "Rejestracja auta (kupno / sprowadzenie)"
+    rows = []
+    if want_reg:
+        st.subheader("Do kiedy muszę zarejestrować auto?")
+        c1, c2 = st.columns(2)
+        with c1:
+            purchase = st.date_input("Data zakupu lub sprowadzenia auta", value=tools.today(), max_value=tools.today(),
+                                     format="DD.MM.YYYY", key="d_purchase")
+        with c2:
+            business = st.checkbox("Jestem przedsiębiorcą prowadzącym obrót pojazdami (termin 90 dni)", key="d_business")
+        private = st.checkbox("Kupiono od osoby prywatnej (obowiązuje deklaracja PCC-3)", value=True, key="d_private")
+        rows.append(tools.registration_deadline(purchase, business))
+        if private:
+            rows.append(tools.pcc_deadline(purchase))
+    if want_dereg:
+        st.subheader("Do kiedy muszę wyrejestrować sprzedane auto?")
+        c1, c2 = st.columns(2)
+        with c1:
+            sale = st.date_input("Data sprzedaży (zbycia) auta", value=tools.today(), max_value=tools.today(),
+                                 format="DD.MM.YYYY", key="d_sale")
+        with c2:
+            dereg_business = st.checkbox("Sprzedaje przedsiębiorca (termin 90 dni)", key="d_dereg_business")
+        rows.append(tools.deregistration_deadline(sale, dereg_business))
+        st.caption("Termin dotyczy zawiadomienia wydziału komunikacji o sprzedaży auta (wyrejestrowanie sprzedanego pojazdu) – liczony od dnia "
+                   "zbycia. Wyrejestrowanie z innych powodów (demontaż, kradzież, wywóz za granicę) ma osobne zasady. Tego terminu nie ma "
+                   "jeszcze w zatwierdzonej bazie wiedzy – potwierdź go w wydziale komunikacji.")
     for d in rows:
         with st.container(border=True):
             st.markdown(f"**{d.name}** — {d.days_total} dni")

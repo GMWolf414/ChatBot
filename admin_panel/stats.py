@@ -9,7 +9,7 @@ import streamlit as st
 
 from . import fmt_ts
 
-ROUTE_LABELS = {"template": "szablon", "llm": "model (RAG)", "no_info": "brak informacji", "fallback": "komunikat awaryjny",
+ROUTE_LABELS = {"template": "szablon", "llm": "model (RAG)", "llm_general": "model (wiedza ogólna)", "no_info": "brak informacji", "fallback": "komunikat awaryjny",
                 "guard": "zabezpieczenia", "system": "systemowe"}
 
 
@@ -91,7 +91,7 @@ def render(storage, pl, rt) -> None:
 
     # ---- NFR: czasy odpowiedzi
     st.markdown("**Czasy odpowiedzi względem wymagań (NFR)**")
-    rows = storage.q("SELECT t_first_ms, t_total_ms FROM messages WHERE route='llm' AND t_first_ms IS NOT NULL")
+    rows = storage.q("SELECT t_first_ms, t_total_ms FROM messages WHERE route IN ('llm','llm_general') AND t_first_ms IS NOT NULL")
     first = [r["t_first_ms"] / 1000 for r in rows]
     total = [r["t_total_ms"] / 1000 for r in rows if r["t_total_ms"] is not None]
     spec = [("Pierwsze słowa odpowiedzi – P95", _pct(first, 95), 3.0),

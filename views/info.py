@@ -23,7 +23,10 @@ i opłat w Twoim imieniu. Nie ma podglądu do kalendarza wizyt ani do statusu Tw
 """
 )
 st.info("To program oparty na sztucznej inteligencji, a nie urzędnik. Odpowiedzi opierają się na zatwierdzonej bazie wiedzy "
-        "z podaniem źródła; gdy asystent nie zna odpowiedzi, mówi o tym wprost i podaje kontakt do urzędu.", icon=":material/smart_toy:")
+        "z podaniem źródła. Gdy w bazie nie ma odpowiedzi, a pytanie dotyczy formalności związanych z pojazdem, asystent może skorzystać "
+        "z wiedzy ogólnej modelu Gemini — taka odpowiedź jest wyraźnie oznaczona jako spoza bazy wiedzy i nie zawiera kwot ani stawek. "
+        "Na pytania niezwiązane z tematem asystent odpowiada, że nie ma na ten temat informacji, i podaje kontakt do urzędu.",
+        icon=":material/smart_toy:")
 
 st.header("Prywatność")
 st.markdown(

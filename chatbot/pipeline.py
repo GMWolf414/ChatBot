@@ -27,7 +27,7 @@ from .intents import Analysis, analyze, resolve_topics
 from .knowledge import Fact, Hit, KnowledgeBase
 from .llm import LLMError, StreamInfo, get_client
 from .nlp import fold, tokens
-from .prompts import build_system_prompt, history_to_contents
+from .prompts import NO_ANSWER, OFF_TOPIC, build_general_prompt, build_system_prompt, history_to_contents, secret_texts
 from .storage import Storage
 from .templates import Rendered, TemplateEngine
 
@@ -56,6 +56,46 @@ CHIPS_BY_KEY = {
 HOWTO_PCC = re.compile(r"\bjak\b.{0,30}\b(zlozyc|wypelnic|rozliczyc|zaplacic|oplacic|wplacic|zrobic|skladac|rozliczac)|\bgdzie\b.{0,25}\b(zaplac|oplac|wplac|zlozyc|skladac)|\bmikrorachun|\be-?urzad|\binstrukcj|\bkrok")
 EXCISE_AMOUNT = re.compile(r"\bkwot|\bile (wyniesie|wynosi|zaplace|place|bede musial\w*|wyjdzie|to bedzie)|\bwylicz|\boblicz|\bpolicz|\bstawk")
 _PREFIXES = ("za", "po", "do", "od", "na", "wy", "ze", "prze", "przy", "roz")
+
+
+class _SentinelGate:
+    """Wstrzymuje początek strumienia, dopóki nie wiadomo, czy model zaczął od znacznika [[…]] (wtedy nic nie trafia do użytkownika)."""
+
+    def __init__(self, *sentinels: str):
+        self.sentinels = sentinels
+        self.acc = ""
+        self.started = False
+        self.hit: str | None = None
+
+    def feed(self, chunk: str) -> str:
+        self.acc += chunk
+        if self.hit:
+            return ""
+        if self.started:
+            return chunk
+        head = self.acc.lstrip()
+        for sent in self.sentinels:
+            if head.startswith(sent):
+                self.hit = sent
+                return ""
+        if any(sent.startswith(head) for sent in self.sentinels):
+            return ""                       # jeszcze nie wiadomo
+        self.started = True
+        return self.acc
+
+    def flush(self) -> str:
+        if self.hit or self.started or not self.acc:
+            return ""
+        self.started = True
+        return self.acc
+
+    def late_hit(self) -> str | None:
+        """Znacznik pojawił się dopiero w środku odpowiedzi."""
+        return self.hit or next((x for x in self.sentinels if x in self.acc), None)
+
+
+GENERAL_NOTICE = ("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy asystenta. Poniższa odpowiedź pochodzi z modelu Gemini "
+                  "(wiedza ogólna), może być niepełna lub nieaktualna – zweryfikuj ją w wydziale komunikacji lub na gov.pl.\n\n")
 
 
 @dataclass
@@ -231,8 +271,9 @@ class Pipeline:
                 and 0 < len(rep.quick_replies) < 4 and rep.intent not in ("is_human", "handoff", "bye", "slots", "simplify")):
             rep.quick_replies = rep.quick_replies + ["Wyjaśnij prościej"]
         self._log_reply(s, rep, chk.text)
-        s.history.append({"role": "user", "text": chk.text})
-        s.history.append({"role": "assistant", "text": rep.text})
+        if rep.intent != "injection":  # próby obejścia nie trafiają do historii przekazywanej modelowi (atak „w kilku turach”)
+            s.history.append({"role": "user", "text": chk.text})
+            s.history.append({"role": "assistant", "text": rep.text})
         s.touch()
         yield ("final", rep)
 
@@ -256,7 +297,7 @@ class Pipeline:
             model=rep.model, prompt_version=s.prompt_version)
         self._bump(s, "intent", rep.intent)
         self._bump(s, "route", rep.route)
-        if rep.route == "llm":
+        if rep.route in ("llm", "llm_general"):
             self._bump(s, "event", "llm_call")
         if rep.route in ("no_info", "fallback"):
             self._bump(s, "event", "unanswered")
@@ -452,18 +493,29 @@ class Pipeline:
         yield ("chunk", rep.text)
         yield ("final", rep)
 
+    def _no_info(self, s, rt, t0, flags, t_first=None, model="", route="no_info", replace=False) -> Iterator[tuple[str, object]]:
+        rep = self._safe_reply("no_info", rt, s, "no_info", route, flags)
+        rep.quick_replies = MAIN_CHIPS[:4]
+        rep.t_first_ms, rep.model = t_first, model
+        rep.t_total_ms = int((time.time() - t0) * 1000)
+        yield ("replace" if replace else "chunk", rep.text)
+        yield ("final", rep)
+
+    def _general_allowed(self, a: Analysis, rt: Runtime, llm) -> bool:
+        """Czy wolno zapytać Gemini o wiedzę ogólną: włączone w ustawieniach, jest model, a pytanie dotyczy formalności pojazdu."""
+        return bool(llm is not None and rt["general_llm_fallback"] and rt["response_mode"] != "templates"
+                    and a.special is None and a.oos is None and a.vehicle_scope)
+
     def _rag(self, a, s, rt, text, llm, t0, simplify: bool = False) -> Iterator[tuple[str, object]]:
         hits = self.kb.search(self._rewrite(text, s, a), k=int(rt["top_k"]), mode=rt["retrieval_mode"],
                               embedding_model=rt["embedding_model"], expired_policy=rt["expired_policy"])
         if not simplify and not self._grounded(text, hits):
-            rep = self._safe_reply("no_info", rt, s, "no_info", "no_info", ["ungrounded"])
-            rep.quick_replies = MAIN_CHIPS[:4]
-            rep.t_total_ms = int((time.time() - t0) * 1000)
-            yield ("chunk", rep.text)
-            yield ("final", rep)
+            if self._general_allowed(a, rt, llm):
+                yield from self._general(a, s, rt, text, llm, t0)
+                return
+            yield from self._no_info(s, rt, t0, ["ungrounded"])
             return
-        cap = int(rt["global_daily_llm_limit"])
-        if cap and self.storage.stat_today("event", "llm_call") >= cap:
+        if self._daily_cap_reached(rt):
             self._bump(s, "event", "daily_cap_reached")
             yield from self._degraded(a, s, rt, text, t0, flag="daily_cap")
             return
@@ -473,27 +525,40 @@ class Pipeline:
         system = build_system_prompt(prompt["text"], facts, s.slots, tools.today(), rt)
         contents = history_to_contents(s.history, text, int(rt["history_messages"]))
         info = StreamInfo()
-        acc, t_first = "", None
-        flags: list[str] = []
+        gate = _SentinelGate(NO_ANSWER, OFF_TOPIC)
+        t_first = None
         try:
             for chunk in llm.stream(rt["model"], system, contents, float(prompt["temperature"]),
                                     int(prompt["max_tokens"]) + int(rt["thinking_headroom"]),
                                     timeout_s=float(rt["llm_timeout_s"]), fallback_model=rt["fallback_model"], info=info):
-                if t_first is None:
-                    t_first = int((time.time() - t0) * 1000)
-                acc += chunk
-                yield ("chunk", chunk)
+                out = gate.feed(chunk)
+                if out:
+                    if t_first is None:
+                        t_first = int((time.time() - t0) * 1000)
+                    yield ("chunk", out)
+                if gate.hit:
+                    break
+            tail = gate.flush()
+            if tail:
+                t_first = t_first if t_first is not None else int((time.time() - t0) * 1000)
+                yield ("chunk", tail)
         except LLMError as e:
-            self._bump(s, "event", f"llm_error_{e.kind}")
-            if e.kind in ("auth", "bad_request") and not s.dry:
-                self.storage.audit("llm.error", f"{e.kind}: {e.message[:200]}")
-            rep = self._safe_reply("fallback.error", rt, s, "fallback", "fallback", [f"llm:{e.kind}"])
-            rep.quick_replies = MAIN_CHIPS[:4]
-            rep.t_first_ms = t_first
-            rep.t_total_ms = int((time.time() - t0) * 1000)
-            rep.model = info.model
-            yield ("replace", rep.text)
-            yield ("final", rep)
+            yield from self._llm_failed(s, rt, e, t_first, info, t0)
+            return
+        acc = gate.acc
+
+        # model zgłosił brak odpowiedzi w zatwierdzonych informacjach → wiedza ogólna (jeśli wolno), inaczej „brak informacji”
+        if gate.late_hit() == OFF_TOPIC:
+            yield from self._no_info(s, rt, t0, ["model_off_topic"], t_first, info.model, replace=gate.started)
+            return
+        if gate.late_hit() == NO_ANSWER:
+            self._bump(s, "event", "model_no_answer")
+            if not simplify and self._general_allowed(a, rt, llm):
+                if gate.started:
+                    yield ("replace", "")
+                yield from self._general(a, s, rt, text, llm, t0)
+                return
+            yield from self._no_info(s, rt, t0, ["model_no_answer"], t_first, info.model, replace=gate.started)
             return
 
         persona = prompt.get("persona", {})
@@ -507,15 +572,11 @@ class Pipeline:
             for total in (tools.REG_DAYS, tools.REG_DAYS_BUSINESS, tools.PCC_DAYS):
                 extra_nums |= {str(abs(n)), str(abs(total - n))}
         check = check_output(acc, facts, text, allowed_domains=domains, allow_emoji=persona.get("emoji", "nigdy") != "nigdy",
-                             extra_text=ctx_text, extra_numbers=extra_nums)
+                             extra_text=ctx_text, extra_numbers=extra_nums, secrets=secret_texts(rt))
+        flags: list[str] = []
         if not check.ok:
             self._bump(s, "event", "output_guard_blocked")
-            rep = self._safe_reply("no_info", rt, s, "no_info", "guard", ["output_guard"] + check.issues)
-            rep.quick_replies = MAIN_CHIPS[:4]
-            rep.t_first_ms, rep.model = t_first, info.model
-            rep.t_total_ms = int((time.time() - t0) * 1000)
-            yield ("replace", rep.text)
-            yield ("final", rep)
+            yield from self._no_info(s, rt, t0, ["output_guard"] + check.issues, t_first, info.model, route="guard", replace=True)
             return
         final = check.text
         flags += check.issues
@@ -531,4 +592,82 @@ class Pipeline:
                     sources=self.kb.source_refs(used), quick_replies=self._chips("", topic), flags=flags,
                     t_first_ms=t_first, t_total_ms=int((time.time() - t0) * 1000), model=info.model or rt["model"],
                     confidence=hits[0].score if hits else None)
+        yield ("final", rep)
+
+    def _daily_cap_reached(self, rt: Runtime) -> bool:
+        cap = int(rt["global_daily_llm_limit"])
+        return bool(cap and self.storage.stat_today("event", "llm_call") >= cap)
+
+    def _llm_failed(self, s, rt, e: LLMError, t_first, info: StreamInfo, t0) -> Iterator[tuple[str, object]]:
+        self._bump(s, "event", f"llm_error_{e.kind}")
+        if e.kind in ("auth", "bad_request") and not s.dry:
+            self.storage.audit("llm.error", f"{e.kind}: {e.message[:200]}")
+        rep = self._safe_reply("fallback.error", rt, s, "fallback", "fallback", [f"llm:{e.kind}"])
+        rep.quick_replies = MAIN_CHIPS[:4]
+        rep.t_first_ms = t_first
+        rep.t_total_ms = int((time.time() - t0) * 1000)
+        rep.model = info.model
+        yield ("replace", rep.text)
+        yield ("final", rep)
+
+    # ------------------------------------------------------------------ wiedza ogólna Gemini (poza bazą wiedzy)
+    def _general(self, a, s, rt, text, llm, t0) -> Iterator[tuple[str, object]]:
+        """Brak odpowiedzi w zatwierdzonej bazie: pytanie dotyczące formalności pojazdu trafia do Gemini w trybie wiedzy ogólnej.
+        Odpowiedź jest oznaczona jako spoza bazy, bez kwot i stawek; pytania poza tematem model odrzuca znacznikiem [[POZA_ZAKRESEM]]."""
+        if self._daily_cap_reached(rt):
+            self._bump(s, "event", "daily_cap_reached")
+            yield from self._degraded(a, s, rt, text, t0, flag="daily_cap")
+            return
+        prompt = self.storage.get_prompt(s.prompt_version)
+        system = build_general_prompt(s.slots, tools.today(), rt)
+        contents = history_to_contents(s.history, text, int(rt["history_messages"]))
+        info = StreamInfo()
+        gate = _SentinelGate(OFF_TOPIC, NO_ANSWER)
+        t_first, shown = None, False
+        try:
+            for chunk in llm.stream(rt["model"], system, contents, min(float(prompt["temperature"]), 0.3),
+                                    min(int(prompt["max_tokens"]), 500) + int(rt["thinking_headroom"]),
+                                    timeout_s=float(rt["llm_timeout_s"]), fallback_model=rt["fallback_model"], info=info):
+                out = gate.feed(chunk)
+                if out:
+                    if not shown:
+                        shown = True
+                        t_first = int((time.time() - t0) * 1000)
+                        yield ("chunk", GENERAL_NOTICE)
+                    yield ("chunk", out)
+                if gate.hit:
+                    break
+            tail = gate.flush()
+            if tail:
+                if not shown:
+                    shown = True
+                    t_first = int((time.time() - t0) * 1000)
+                    yield ("chunk", GENERAL_NOTICE)
+                yield ("chunk", tail)
+        except LLMError as e:
+            self._bump(s, "event", "general_llm_failed")
+            yield from self._llm_failed(s, rt, e, t_first, info, t0)
+            return
+        if gate.late_hit():
+            self._bump(s, "event", "general_off_topic")
+            yield from self._no_info(s, rt, t0, ["general_off_topic"], t_first, info.model, replace=shown)
+            return
+
+        domains = {rt["official_url"].split("//")[-1].split("/")[0].removeprefix("www.")} if rt["official_url"] else set()
+        if rt["contact_email"] and "@" in rt["contact_email"]:
+            domains.add(rt["contact_email"].split("@")[1].lower())
+        check = check_output(gate.acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money", secrets=secret_texts(rt))
+        if not check.ok:
+            self._bump(s, "event", "output_guard_blocked")
+            yield from self._no_info(s, rt, t0, ["general_llm", "output_guard"] + check.issues, t_first, info.model, route="guard", replace=True)
+            return
+        body = check.text
+        footer = f"\n\nOficjalne źródło do weryfikacji: {rt['official_url']}" if "gov.pl" not in body.lower() else ""
+        if body != gate.acc.strip():
+            yield ("replace", GENERAL_NOTICE + body + footer)
+        elif footer:
+            yield ("chunk", footer)
+        rep = Reply(text=GENERAL_NOTICE + body + footer, route="llm_general", intent="general_llm", sources=[],
+                    quick_replies=MAIN_CHIPS[:4], flags=["general_llm"] + check.issues,
+                    t_first_ms=t_first, t_total_ms=int((time.time() - t0) * 1000), model=info.model or rt["model"], confidence=None)
         yield ("final", rep)

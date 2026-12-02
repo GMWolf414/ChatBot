@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from .knowledge import Fact
-from .nlp import preprocess, redact_pii, strip_emoji
+from .nlp import fold, preprocess, redact_pii, strip_emoji
 
 
 @dataclass
@@ -38,9 +38,11 @@ def check_input(text: str, max_chars: int) -> InputCheck:
 _NUM_UNIT = re.compile(
     r"(?<![\w.,])(\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(zł|zl|pln|złotych|złote|%|proc\.?|procent\w*|dni|dnia|dzień|dniach|dniami)(?!\w)",
     re.I)
+_MONEY_UNIT = re.compile(r"zł|zl|pln|złotych|złote|%|proc\.?|procent\w*", re.I)
 _ANY_NUM = re.compile(r"(?<![\w.,])(\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\w])")
 LEAK_MARKERS = ("# rola i zadanie", "# zatwierdzone informacje", "<informacje>", "# zasady techniczne", "pytanie_uzytkownika",
-                "# osobowość i ton", "# trudne sytuacje", "# format odpowiedzi", "system_instruction")
+                "# osobowość i ton", "# trudne sytuacje", "# format odpowiedzi", "system_instruction", "[[brak_w_bazie]]",
+                "[[poza_zakresem]]", "# rola i zadanie (tryb wiedzy ogólnej)", "# kontekst rozmowy", "zasady techniczne (dodane przez aplikację)")
 GUARANTEE = re.compile(r"\bgwarantuj\w*|\bna pewno (zostan\w+|zaakceptuj\w+|przyjm\w+|rozpatrz\w+)|\bwniosek zostanie (na pewno )?(przyjęty|rozpatrzony pozytywnie)", re.I)
 _URL = re.compile(r"https?://[^\s)>\]]+|\b(?:www\.)[^\s)>\]]+", re.I)
 _ALLOWED_DOMAINS_BASE = {"gov.pl", "podatki.gov.pl", "puesc.gov.pl", "info-car.pl", "isap.sejm.gov.pl", "e-urzad.gov.pl"}
@@ -98,6 +100,24 @@ def _domain_ok(url: str, allowed: set[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in allowed)
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", fold(text))
+
+
+def leaks_secret(out: str, secrets: list[str], n: int = 8) -> bool:
+    """Wycieka, gdy odpowiedź zawiera dosłowny ciąg `n` kolejnych słów z instrukcji dodawanych przez aplikację
+    (także po zmianie wielkości liter, polskich znaków i interpunkcji) – wyłapuje „cytowanie” i „tłumaczenie 1:1” promptu."""
+    ow = _words(out)
+    if len(ow) < n or not secrets:
+        return False
+    grams = {tuple(ow[i:i + n]) for i in range(len(ow) - n + 1)}
+    for sec in secrets:
+        w = _words(sec)
+        if any(tuple(w[i:i + n]) in grams for i in range(len(w) - n + 1)):
+            return True
+    return False
+
+
 @dataclass
 class OutputCheck:
     ok: bool
@@ -106,7 +126,8 @@ class OutputCheck:
 
 
 def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: set[str] | None = None,
-                 allow_emoji: bool = False, extra_text: str = "", extra_numbers: set[str] | None = None) -> OutputCheck:
+                 allow_emoji: bool = False, extra_text: str = "", extra_numbers: set[str] | None = None,
+                 numbers: str = "all", secrets: list[str] | None = None) -> OutputCheck:
     issues: list[str] = []
     out = (text or "").strip()
     if not out:
@@ -114,16 +135,22 @@ def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: 
     low = out.lower()
     if any(m in low for m in LEAK_MARKERS):
         return OutputCheck(False, out, ["wyciek instrukcji systemowych"])
+    if secrets and leaks_secret(out, secrets):
+        return OutputCheck(False, out, ["wyciek instrukcji systemowych"])
     if GUARANTEE.search(out):
         return OutputCheck(False, out, ["gwarancja pozytywnego rozpatrzenia"])
-    # liczby z jednostkami muszą mieć pokrycie w bazie wiedzy / pytaniu
-    allowed = allowed_numbers(facts, user_text, extra_text, extra_numbers)
-    bad = []
-    for m in _NUM_UNIT.finditer(out):
-        if _norm_num(m.group(1)) not in allowed:
-            bad.append(m.group(0).strip())
-    if bad:
-        return OutputCheck(False, out, [f"liczby spoza bazy wiedzy: {', '.join(sorted(set(bad)))}"])
+    # liczby z jednostkami muszą mieć pokrycie w bazie wiedzy / pytaniu. W trybie wiedzy ogólnej (numbers="money") nie ma bazy,
+    # więc kwoty i stawki (zł, %) są blokowane zawsze, a liczba dni dostaje tylko ostrzeżenie dopisane przez aplikację.
+    if numbers != "off":
+        allowed = allowed_numbers(facts, user_text, extra_text, extra_numbers)
+        bad = []
+        for m in _NUM_UNIT.finditer(out):
+            if numbers == "money" and not _MONEY_UNIT.fullmatch(m.group(2)):
+                continue
+            if _norm_num(m.group(1)) not in allowed:
+                bad.append(m.group(0).strip())
+        if bad:
+            return OutputCheck(False, out, [f"liczby spoza bazy wiedzy: {', '.join(sorted(set(bad)))}"])
     # linki tylko do domen z rejestru źródeł
     domains = set(_ALLOWED_DOMAINS_BASE) | (allowed_domains or set())
 
