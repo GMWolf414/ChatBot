@@ -58,14 +58,30 @@ EXCISE_AMOUNT = re.compile(r"\bkwot|\bile (wyniesie|wynosi|zaplace|place|bede mu
 _PREFIXES = ("za", "po", "do", "od", "na", "wy", "ze", "prze", "przy", "roz")
 
 
-class _SentinelGate:
-    """Wstrzymuje początek strumienia, dopóki nie wiadomo, czy model zaczął od znacznika [[…]] (wtedy nic nie trafia do użytkownika)."""
+# Zdania, którymi model zwykle zgłasza brak wiedzy zamiast znacznika (reguła 2 promptu A: „napisz wprost, że nie masz tej informacji”).
+NON_ANSWER = re.compile(
+    r"\bnie (mam|ma|posiadam|dysponuj\w*|znam|wiem|moge (podac|udzielic|wskazac))\b.{0,40}\b(informacji|wiedzy|danych|odpowiedzi|tej sprawie|tym temacie)"
+    r"|\bbrak (tej |takiej |szczegolowych |dokladnych |zadnych )?(informacji|danych|odpowiedzi)"
+    r"|\bnie (znajduje|zawiera\w*|ma\w*|zawieraja)\b.{0,40}\b(w zatwierdzonych|w bazie|w dostepnych|w udostepnionych)"
+    r"|\bw (zatwierdzonych|udostepnionych|dostepnych) informacjach (nie|brak)"
+    r"|\bnie (jest|sa) (dostepn|opisan|uwzgledni)\w* w (zatwierdzonych|bazie|dostepnych)")
 
-    def __init__(self, *sentinels: str):
+
+class _SentinelGate:
+    """Wstrzymuje początek strumienia, dopóki nie wiadomo, czy model zgłasza brak odpowiedzi – znacznikiem [[…]] albo zwykłym zdaniem
+    typu „Nie mam tej informacji”. Wtedy nic nie trafia do użytkownika, a pipeline przechodzi do wiedzy ogólnej / komunikatu „brak informacji”."""
+
+    HOLD_CHARS = 110     # tyle znaków początku odpowiedzi wstrzymujemy, żeby ocenić, czy model w ogóle odpowiada
+
+    def __init__(self, *sentinels: str, detect_text: bool = True):
         self.sentinels = sentinels
+        self.detect_text = detect_text
         self.acc = ""
         self.started = False
         self.hit: str | None = None
+
+    def _non_answer(self, text: str) -> bool:
+        return self.detect_text and bool(NON_ANSWER.search(fold(text)[:95]))
 
     def feed(self, chunk: str) -> str:
         self.acc += chunk
@@ -80,11 +96,19 @@ class _SentinelGate:
                 return ""
         if any(sent.startswith(head) for sent in self.sentinels):
             return ""                       # jeszcze nie wiadomo
+        if self._non_answer(head):
+            self.hit = NO_ANSWER
+            return ""
+        if self.detect_text and len(head) < self.HOLD_CHARS:
+            return ""                       # zbieramy początek odpowiedzi
         self.started = True
         return self.acc
 
     def flush(self) -> str:
         if self.hit or self.started or not self.acc:
+            return ""
+        if self._non_answer(self.acc):
+            self.hit = NO_ANSWER
             return ""
         self.started = True
         return self.acc

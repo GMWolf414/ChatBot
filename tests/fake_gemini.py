@@ -9,6 +9,7 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __EMOJI__     – odpowiedź z emotikonem                      __LINK__    – odpowiedź ze zmyślonym linkiem
   __401__       – błąd klucza API
   __NOKB__      – model w trybie RAG zgłasza brak odpowiedzi w bazie ([[BRAK_W_BAZIE]])
+  __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
   __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
 Model o nazwie zawierającej „think-reject” odrzuca konfigurację thinking_level (test wariantów „myślenia”).
 """
@@ -44,6 +45,8 @@ def make_answer(body: dict) -> str:
         return "Termin rejestracji to 30 dni. 😀"
     if "__LINK__" in user:
         return "Szczegóły: https://oszustwo.example.com/rejestracja oraz https://www.gov.pl/web/gov/zarejestruj-pojazd."
+    if "(tryb wiedzy ogólnej)" not in _system_text(body) and "__PLAINNO__" in user:
+        return "Dzień dobry. Nie mam tej informacji w zatwierdzonych informacjach. Skontaktuj się z wydziałem komunikacji."
     general = "(tryb wiedzy ogólnej)" in _system_text(body)
     if not general and ("__NOKB__" in user or "(brak pasujących zatwierdzonych informacji" in _system_text(body)):
         return "[[BRAK_W_BAZIE]]"
