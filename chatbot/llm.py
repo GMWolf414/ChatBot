@@ -11,12 +11,13 @@ Wymagania pozafunkcjonalne realizowane tutaj:
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import Iterator
 
-from .config import gemini_api_key, gemini_base_url
+from .config import gemini_api_key, gemini_api_version, gemini_base_url
 
 
 class LLMError(Exception):
@@ -59,14 +60,54 @@ def _classify(exc: Exception) -> LLMError:
 
 
 class GeminiClient:
-    def __init__(self, api_key: str, base_url: str = ""):
+    def __init__(self, api_key: str, base_url: str = "", api_version: str = ""):
         from google import genai
         from google.genai import types
 
         self._types = types
-        http = types.HttpOptions(base_url=base_url, timeout=60_000) if base_url else types.HttpOptions(timeout=60_000)
-        self.client = genai.Client(api_key=api_key, http_options=http)
+        kw: dict = {"timeout": 60_000}
+        if base_url:
+            kw["base_url"] = base_url
+        if api_version:
+            kw["api_version"] = api_version
+        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(**kw))
         self._variant_ok: dict[str, int] = {}  # model -> indeks działającego wariantu „myślenia”
+        self._discovered: tuple[float, str] | None = None  # (kiedy, nazwa) – model wybrany z listy dostępnych
+
+    # ------------------------------------------------------------------ wykrywanie dostępnego modelu
+    _SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "preview", "exp", "thinking", "8b", "vision", "robotics", "computer", "learnlm")
+
+    def discover_model(self, timeout_s: float = 8) -> str:
+        """Wybiera najnowszy dostępny model Flash obsługujący generateContent (gdy skonfigurowana nazwa nie istnieje)."""
+        if self._discovered and time.time() - self._discovered[0] < 3600:
+            return self._discovered[1]
+        result: dict = {}
+
+        def run():
+            try:
+                names = []
+                for m in self.client.models.list():
+                    actions = getattr(m, "supported_actions", None) or []
+                    name = (getattr(m, "name", "") or "").removeprefix("models/")
+                    if "generateContent" in actions and name.startswith("gemini-") and "flash" in name \
+                            and not any(x in name for x in self._SKIP):
+                        names.append(name)
+                result["names"] = names
+            except Exception as e:  # noqa: BLE001
+                result["err"] = e
+
+        th = threading.Thread(target=run, daemon=True)
+        th.start()
+        th.join(timeout_s)
+        names = result.get("names") or []
+
+        def version(n: str) -> tuple:
+            m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
+            return (float(m.group(1)) if m else 0.0, -len(n))
+
+        best = max(names, key=version) if names else ""
+        self._discovered = (time.time(), best)
+        return best
 
     # ------------------------------------------------------------------ konfiguracja
     def _thinking_variants(self, model: str) -> list:
@@ -100,6 +141,7 @@ class GeminiClient:
         last: LLMError | None = None
         deadline = time.time() + max(timeout_s * 3, 45)       # twardy limit całego strumienia
         first_deadline = time.time() + timeout_s              # NFR: odpowiedź modelu (lub komunikat awaryjny) w ≤ timeout_s
+        discovery_tried = False
         for m in models:
             for attempt in range(2):
                 try:
@@ -112,6 +154,12 @@ class GeminiClient:
                     last = e
                     if started or e.kind in ("auth", "no_key", "blocked"):
                         raise
+                    if e.kind == "bad_request" and not discovery_tried and "not found" in e.message.lower() and "model" in e.message.lower():
+                        discovery_tried = True       # skonfigurowana nazwa modelu nie istnieje → spróbuj najnowszego dostępnego Flasha
+                        alt = self.discover_model()
+                        if alt and alt not in models:
+                            info.errors.append(f"model {m} niedostępny, używam {alt}")
+                            models.insert(models.index(m) + 1, alt)
                     if e.kind in ("quota", "server") and attempt == 0 and time.time() + 1 < first_deadline:
                         time.sleep(0.8)
                         continue
@@ -245,8 +293,8 @@ def get_client() -> GeminiClient | None:
         return None
     base = gemini_base_url()
     with _lock:
-        c = _clients.get((key, base))
+        c = _clients.get((key, base, gemini_api_version()))
         if c is None:
-            c = GeminiClient(key, base)
-            _clients[(key, base)] = c
+            c = GeminiClient(key, base, gemini_api_version())
+            _clients[(key, base, gemini_api_version())] = c
         return c

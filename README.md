@@ -76,6 +76,7 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 | `GEMINI_MODEL` | domyślnie `gemini-flash-latest` (alias aktualnego modelu Flash); można wpisać konkretną wersję, np. `gemini-2.5-flash` |
 | `GEMINI_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd |
 | `GEMINI_EMBEDDING_MODEL` | domyślnie `gemini-embedding-001` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
+| `GEMINI_API_VERSION` | wersja API, domyślnie `v1beta` (SDK `google-genai` 3.x domyślnie używa `v1`, gdzie aliasy typu `gemini-flash-latest` nie istnieją → błąd 404). Gdy skonfigurowany model nie istnieje, aplikacja sama wybiera najnowszy dostępny model Flash |
 | `GEMINI_BASE_URL` | opcjonalny własny adres API (np. serwer pośredniczący / testowy) |
 | `ADMIN_PASSWORD_HASH` / `ADMIN_PASSWORD` | hasło do panelu (skrót ma pierwszeństwo) |
 | `CONTACT_EMAIL`, `CONTACT_PHONE` | kontakt do pracownika (da się też zmienić w panelu) |

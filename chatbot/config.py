@@ -98,6 +98,12 @@ def gemini_base_url() -> str:
     return get_secret("GEMINI_BASE_URL")
 
 
+def gemini_api_version() -> str:
+    """Wersja API Gemini. Domyślnie v1beta: tylko tam działają aliasy typu „gemini-flash-latest”
+    (SDK google-genai 3.x domyślnie używa v1, gdzie takiego aliasu nie ma → błąd 404 NOT_FOUND)."""
+    return get_secret("GEMINI_API_VERSION", "v1beta")
+
+
 def admin_password() -> str:
     return get_secret("ADMIN_PASSWORD")
 
