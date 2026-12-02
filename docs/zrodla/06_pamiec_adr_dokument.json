@@ -1,0 +1,149 @@
+{
+  "opis": "Pracownia pamięci chatbota – AC Pajace, Asystent rejestracji samochodu",
+  "zapisano": "2026-12-01T13:24:08.207912Z",
+  "stan": {
+    "exp": {
+      "plat": 0,
+      "sc": 0,
+      "own": 30
+    },
+    "tok": {
+      "turns": 40,
+      "sys": 2500,
+      "per": 500,
+      "win": 128000
+    },
+    "sc1": {
+      "idle": 30,
+      "abs": 4,
+      "keep": {
+        "kierunek": false,
+        "zgoda": false,
+        "numer": false,
+        "wniosek": false
+      },
+      "end": true,
+      "msg": "Twoja rozmowa wygasła po 30 minutach bez aktywności. Zacznij nową rozmowę i napisz ponownie, czy auto kupiono w Polsce, czy sprowadzono z zagranicy. Nie podawaj numeru VIN ani numeru PESEL."
+    },
+    "sc2": {
+      "wait": 1.5,
+      "typing": true,
+      "rewrite": true,
+      "start": 20
+    },
+    "spec": {
+      "ctx": [
+        {
+          "e": "Użytkownik (właściciel pojazdu, osoba sprowadzająca auto)",
+          "r": "Zadaje pytania w oknie czatu o dokumenty, opłaty, terminy, PCC-3 i akcyzę; nie loguje się i nie podaje danych osobowych",
+          "o": "nie dotyczy"
+        },
+        {
+          "e": "Pracownik wydziału komunikacji",
+          "r": "Odpowiada na sprawy, z którymi chatbot odsyła do człowieka (rejestracja.pomoc@urzad.example.pl lub infolinia)",
+          "o": "Wydział Komunikacji / Punkt Informacyjny Rejestracji Pojazdów"
+        },
+        {
+          "e": "Administrator chatbota",
+          "r": "Aktualizuje bazę wiedzy (dokumenty, opłaty, terminy) i przegląda najczęstsze pytania",
+          "o": "zespół AC Pajace (twórca chatbota)"
+        },
+        {
+          "e": "Baza wiedzy (zatwierdzone informacje W1–W7, rejestr źródeł)",
+          "r": "Jedyne źródło fragmentów, na podstawie których chatbot odpowiada; każda informacja ma datę ważności (31.12.2026)",
+          "o": "administrator chatbota, zgodnie z oficjalnymi źródłami"
+        },
+        {
+          "e": "Magazyn stanu rozmowy (pamięć rozmowy)",
+          "r": "Przechowuje sesję: rodzaj sprawy (zakup w kraju, UE, spoza UE) i ostatnie wiadomości",
+          "o": "zespół AC Pajace"
+        },
+        {
+          "e": "Dostawca modelu językowego (API)",
+          "r": "Układa odpowiedź z pytania i wyszukanych fragmentów; dostawca nie jest jeszcze wskazany w modelu chatbota",
+          "o": "firma zewnętrzna (umowa powierzenia do ustalenia)"
+        },
+        {
+          "e": "Oficjalne serwisy (gov.pl, podatki.gov.pl, PUESC, info-car.pl)",
+          "r": "Cel odesłań i źródło weryfikacji; chatbot nie ma podglądu na żywo do kalendarza wizyt ani statusu sprawy",
+          "o": "Ministerstwo Cyfryzacji, Ministerstwo Finansów / KAS"
+        }
+      ],
+      "data": [
+        {
+          "e": "Dokument źródłowy",
+          "c": "Tytuł, link, właściciel źródła, data ważności (do 31.12.2026), kto odpowiada",
+          "p": "nie",
+          "t": "do zastąpienia nowszą wersją, przegląd najpóźniej w dacie ważności"
+        },
+        {
+          "e": "Fragment bazy wiedzy (W1–W7)",
+          "c": "Temat, treść (dokumenty, opłaty, terminy, PCC-3, akcyza), odwołanie do historyjek US i do źródła",
+          "p": "nie",
+          "t": "tak jak dokument źródłowy"
+        },
+        {
+          "e": "Sesja rozmowy",
+          "c": "Rodzaj sprawy (zakup w Polsce, UE, spoza UE), ostatnie wiadomości, wskazane fragmenty",
+          "p": "nie (czat nie ma pól na VIN, PESEL ani numer dowodu)",
+          "t": "do wygaśnięcia sesji (30 minut bezczynności, najwyżej 4 godziny)"
+        },
+        {
+          "e": "Rozmowa (zapis)",
+          "c": "Pytania, odpowiedzi, wskazane fragmenty, czas odpowiedzi",
+          "p": "możliwe (użytkownik może sam wpisać dane w treści pytania)",
+          "t": "najwyżej 30 dni, potem automatyczne usunięcie"
+        },
+        {
+          "e": "Zagregowane statystyki pytań",
+          "c": "Najczęstsze tematy pytań do rozwoju bazy wiedzy, bez danych identyfikujących",
+          "p": "nie (po anonimizacji)",
+          "t": "okres do ustalenia z wydziałem"
+        }
+      ],
+      "adr": [
+        {
+          "t": "ADR-001: Architektura hybrydowa – szablony dla znanych intencji, RAG dla pozostałych pytań",
+          "s": "przyjęta",
+          "k": "Użytkownicy pytają o kwoty, terminy i listy dokumentów, w których błąd kosztuje karę lub odsetki. Zarazem pytań i sformułowań jest dużo, także z literówkami i skrótami.",
+          "d": "Klasyfikator intencji i ekstrakcja encji obsługują znane intencje gotowymi szablonami odpowiedzi. Pozostałe pytania idą przez wyszukiwanie w bazie wiedzy, duży model językowy przez API i zabezpieczenia wyjścia. Przy braku odpowiedzi chatbot przekazuje sprawę człowiekowi.",
+          "c": "Odpowiedzi na najczęstsze pytania są przewidywalne i tanie. Dochodzą dwie ścieżki do testowania i szablony do aktualizacji po każdej zmianie przepisów."
+        },
+        {
+          "t": "ADR-002: Odpowiedzi wyłącznie z zatwierdzonej bazy wiedzy z podaniem źródła",
+          "s": "przyjęta",
+          "k": "Użytkownik podejmuje na podstawie odpowiedzi decyzje urzędowe i podatkowe. Przekroczenie terminu 30 dni (rejestracja) lub 14 dni (PCC-3) grozi karą albo odsetkami.",
+          "d": "Chatbot odpowiada tylko na podstawie zatwierdzonych informacji (W1–W7), przepisuje kwoty i terminy dokładnie i wskazuje oficjalne źródło. Jeśli odpowiedzi nie ma w bazie, mówi o tym wprost i odsyła do wydziału komunikacji albo urzędu skarbowego.",
+          "c": "Chatbot częściej odpowiada „nie mam tej informacji”. Administrator musi aktualizować bazę i ponownie ją indeksować po każdej zmianie przepisów, najpóźniej do 31.12.2026."
+        },
+        {
+          "t": "ADR-003: Czat nie zbiera danych osobowych i nie wymaga logowania",
+          "s": "przyjęta",
+          "k": "Do odpowiedzi na pytania o procedury wystarczy rodzaj sprawy. Dane takie jak VIN, PESEL czy numer dowodu rejestracyjnego zwiększałyby ryzyko i obowiązki z RODO.",
+          "d": "Okno czatu przyjmuje wyłącznie treść pytania, bez pól na dane identyfikujące. Zapisy rozmów są usuwane po 30 dniach. Nie ma profilu użytkownika ani przenoszenia danych do nowej sesji.",
+          "c": "Brak personalizacji między sesjami i brak sprawdzania statusu indywidualnej sprawy (US_020). Po wygaśnięciu sesji użytkownik podaje rodzaj sprawy od nowa."
+        },
+        {
+          "t": "ADR-004: Stan rozmowy we wspólnym magazynie, a nie w pamięci procesu",
+          "s": "proponowana",
+          "k": "Przy większym ruchu chatbot będzie działał w kilku kopiach serwera, a kolejne wiadomości jednego użytkownika mogą trafić do różnych kopii.",
+          "d": "Sesję i jej limity czasu trzymamy we wspólnym magazynie, a nie w pamięci pojedynczego procesu.",
+          "c": "Rozmowy przeżywają restart i wdrożenie nowej wersji. Dochodzi jeszcze jeden element infrastruktury do utrzymania i zabezpieczenia."
+        }
+      ]
+    },
+    "doc": {
+      "text": "1. Dokumenty do rejestracji auta kupionego w Polsce (US_001, US_002)\nWymagane są: wniosek o rejestrację, dowód własności pojazdu (umowa kupna-sprzedaży lub faktura), dotychczasowy dowód rejestracyjny z ważnym badaniem technicznym, tablice rejestracyjne, dokument tożsamości, potwierdzenie wniesienia opłat oraz ważna polisa OC.\nŹródło: Informator gov.pl – Zarejestruj używany samochód kupiony w Polsce (https://www.gov.pl/web/gov/zarejestruj-pojazd). Ważne do 31.12.2026.\n\n2. Właściwy urząd rejestracji (US_003)\nPojazd rejestruje się w wydziale komunikacji starostwa powiatowego, urzędu miasta (w miastach na prawach powiatu) lub urzędu dzielnicy (w Warszawie) właściwym dla miejsca stałego lub czasowego zamieszkania właściciela.\nŹródło: Informator gov.pl – Zarejestruj używany samochód kupiony w Polsce (https://www.gov.pl/web/gov/zarejestruj-pojazd). Ważne do 31.12.2026.\n\n3. Zachowanie tablic i opłaty za rejestrację z Polski (US_006, US_017, US_018)\nDotychczasowe polskie tablice rejestracyjne można zachować bez wymiany (jeśli są czytelne i zgodne z aktualnym wzorem) – łączny koszt rejestracji wynosi wtedy 66,50 zł. Przy wymianie tablic na standardowe koszt wynosi 160 zł, a przy tablicach indywidualnych 1080 zł.\nŹródło: Informator gov.pl – Zarejestruj używany samochód kupiony w Polsce (https://www.gov.pl/web/gov/zarejestruj-pojazd). Ważne do 31.12.2026.\n\n4. Termin rejestracji pojazdu (US_009)\nWniosek o rejestrację pojazdu trzeba złożyć w ciągu 30 dni od daty zakupu w Polsce lub sprowadzenia auta z zagranicy (90 dni dla przedsiębiorców prowadzących obrót pojazdami). Złożenie wniosku o rejestrację zastępuje dawny obowiązek zgłoszenia nabycia.\nŹródło: Ustawa z 20 czerwca 1997 r. – Prawo o ruchu drogowym, art. 72–73aa (isap.sejm.gov.pl). Ważne do 31.12.2026.\n\n5. Sprowadzenie samochodu z UE i spoza UE (US_010–US_014, US_024)\nOprócz podstawowych dokumentów wymagane są: zagraniczny dowód rejestracyjny, tłumaczenie przysięgłe na język polski (nie jest wymagane dla zharmonizowanych kodów w dowodach z UE, jeśli urząd nie zgłasza wątpliwości), potwierdzenie zapłaty akcyzy lub zwolnienia (AKC-U/S) oraz zaświadczenie o pozytywnym badaniu technicznym w Polsce (jeśli brak ważnego badania z UE lub auto pochodzi spoza UE). Dla pojazdu spoza UE konieczny jest także dokument odprawy celnej.\nŹródło: Informator gov.pl – Zarejestruj pojazd sprowadzony z zagranicy, UE i spoza UE (https://www.gov.pl/web/gov/zarejestruj-pojazd). Ważne do 31.12.2026.\n\n6. Rejestracja przez pełnomocnika i odbiór stałego dowodu (US_015, US_016, US_019, US_020)\nRejestracja przez pełnomocnika wymaga pisemnego pełnomocnictwa oraz opłaty skarbowej 17 zł (zwolnieni z opłaty są małżonek, rodzice, dziadkowie, dzieci, wnuki i rodzeństwo). W dniu złożenia wniosku urząd wydaje pozwolenie czasowe ważne 30 dni, a gotowość stałego dowodu rejestracyjnego do odbioru sprawdza się na stronie info-car.pl lub w urzędzie.\nŹródło: Informator gov.pl – Zarejestruj używany samochód kupiony w Polsce (https://www.gov.pl/web/gov/zarejestruj-pojazd). Ważne do 31.12.2026.\n\n7. Podatek PCC-3 po zakupie samochodu (US_007, US_008, US_021–US_023)\nPodatek od czynności cywilnoprawnych (PCC) płaci się przy zakupie auta od osoby prywatnej (na umowę sprzedaży) o wartości rynkowej powyżej 1000 zł. Stawka wynosi 2% wartości rynkowej pojazdu, a deklarację PCC-3 trzeba złożyć w ciągu 14 dni od zawarcia umowy (np. przez e-Urząd Skarbowy) i wpłacić podatek na mikrorachunek podatkowy. Przy zakupie od firmy na fakturę VAT lub VAT-marża podatek PCC nie obowiązuje.\nŹródło: Portal podatki.gov.pl oraz PUESC – PCC-3 przy zakupie pojazdu i akcyza AKC-U/S (https://www.podatki.gov.pl/pcc-sd/abc-pcc/zakup-samochodu/ oraz https://puesc.gov.pl). Ważne do 31.12.2026.",
+      "size": 40,
+      "overlap": 8,
+      "mode": "akapity",
+      "clean": {
+        "puste": true,
+        "spacje": true,
+        "strony": true,
+        "dzielenie": true
+      },
+      "title": "Asystent rejestracji samochodu – zatwierdzone informacje (baza wiedzy)"
+    }
+  }
+}

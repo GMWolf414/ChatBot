@@ -1,0 +1,1057 @@
+{
+  "app": "historyjki-chatbota",
+  "version": 1,
+  "savedAt": "2026-11-04T14:33:00.857553+00:00",
+  "team": "Zespół – rejestracja pojazdów",
+  "bot": "Asystent rejestracji pojazdów",
+  "state": {
+    "team": "Zespół – rejestracja pojazdów",
+    "members": "",
+    "bot": "Asystent rejestracji pojazdów",
+    "stories": [
+      {
+        "id": "US_001",
+        "pts": null,
+        "as": "właściciel samochodu kupionego w Polsce",
+        "want": "sprawdzić, jak zarejestrować używany samochód kupiony w Polsce",
+        "so": "wiedział, jakie kroki wykonać i mógł przygotować się do wizyty",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "informację o zakupie używanego samochodu w Polsce",
+            "w": "zapyta o procedurę rejestracji",
+            "t": "chatbot przedstawi kolejność podstawowych kroków i wskaże właściwy urząd",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "niepełne informacje o pojeździe",
+            "w": "użytkownik zapyta o procedurę",
+            "t": "chatbot dopyta o brakujące dane zamiast podawać niepewne wymagania",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": "Odpowiedź powinna rozróżniać rejestrację pojazdu używanego od nowego."
+      },
+      {
+        "id": "US_002",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "poznać listę dokumentów potrzebnych do rejestracji samochodu kupionego w Polsce",
+        "so": "nie musiał wracać do urzędu z powodu braków",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "ui"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "informację, że pojazd został kupiony w Polsce",
+            "w": "poprosi o listę dokumentów",
+            "t": "chatbot poda aktualną listę dokumentów i zaznaczy, które dotyczą konkretnej sytuacji",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nieznany status własności lub brak danych o pojeździe",
+            "w": "poprosi o listę dokumentów",
+            "t": "chatbot zada pytania doprecyzowujące i nie przedstawi listy jako ostatecznej",
+            "neg": true
+          }
+        ],
+        "deps": "US_001",
+        "note": "Lista powinna uwzględniać różnice zależne od sytuacji właściciela i pojazdu."
+      },
+      {
+        "id": "US_003",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "sprawdzić, w którym urzędzie powinien zarejestrować pojazd",
+        "so": "udał się do właściwego wydziału komunikacji",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "entity",
+          "knowledge",
+          "gen"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "informację o swoim miejscu zamieszkania lub siedzibie",
+            "w": "zapyta o właściwy urząd",
+            "t": "chatbot wskaże właściwy organ i poda źródło informacji",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie poda miejsca zamieszkania lub siedziby",
+            "w": "zapyta o właściwy urząd",
+            "t": "chatbot poprosi o podanie miejscowości lub powiatu",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": "Chatbot nie powinien zgadywać właściwości urzędu na podstawie niepełnych danych."
+      },
+      {
+        "id": "US_004",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "sprawdzić aktualne terminy i dostępność wizyt w urzędzie",
+        "so": "zaplanował wizytę bez niepotrzebnego oczekiwania",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "integr",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "dostęp do aktualnego harmonogramu urzędu",
+            "w": "zapyta o najbliższy termin",
+            "t": "chatbot pokaże dostępne terminy wraz z datą i godziną aktualizacji",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak dostępu do aktualnego harmonogramu",
+            "w": "zapyta o najbliższy termin",
+            "t": "chatbot poinformuje, że nie może potwierdzić dostępności, i poda oficjalny sposób sprawdzenia",
+            "neg": true
+          }
+        ],
+        "deps": "US_003",
+        "note": "Nie wolno prezentować przykładowych terminów jako rzeczywiście dostępnych."
+      },
+      {
+        "id": "US_005",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "dowiedzieć się, jak umówić wizytę w wydziale komunikacji",
+        "so": "zarezerwował termin przed przyjściem do urzędu",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "M",
+        "parts": [
+          "knowledge",
+          "gen",
+          "ui",
+          "integr"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "urząd udostępnia rezerwację wizyt online",
+            "w": "zapyta, jak umówić wizytę",
+            "t": "chatbot poda instrukcję i oficjalny link do rezerwacji",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "urząd nie udostępnia rezerwacji online lub link jest niedostępny",
+            "w": "zapyta, jak umówić wizytę",
+            "t": "chatbot poinformuje o alternatywnym sposobie kontaktu",
+            "neg": true
+          }
+        ],
+        "deps": "US_004",
+        "note": "Linki do rezerwacji muszą prowadzić do oficjalnej strony właściwego urzędu."
+      },
+      {
+        "id": "US_006",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "poznać opłaty związane z rejestracją samochodu",
+        "so": "przygotował odpowiednią kwotę i uniknął zaskoczenia",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "znany rodzaj pojazdu i zakres sprawy",
+            "w": "zapyta o koszt rejestracji",
+            "t": "chatbot przedstawi aktualne składniki opłaty i zaznaczy możliwe różnice",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak informacji potrzebnych do ustalenia opłaty",
+            "w": "zapyta o koszt rejestracji",
+            "t": "chatbot dopyta o rodzaj sprawy zamiast podawać jedną nieuzasadnioną kwotę",
+            "neg": true
+          }
+        ],
+        "deps": "US_001",
+        "note": "Kwoty i stawki powinny pochodzić z aktualnych, oficjalnych źródeł."
+      },
+      {
+        "id": "US_007",
+        "pts": null,
+        "as": "osoba, która kupiła samochód od osoby prywatnej",
+        "want": "dowiedzieć się, czy musi zapłacić podatek PCC",
+        "so": "wiedział, czy dotyczy go obowiązek podatkowy",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "opis transakcji i stron umowy",
+            "w": "zapyta o PCC",
+            "t": "chatbot wyjaśni, kiedy może wystąpić obowiązek PCC i wskaże wyjątki wymagające sprawdzenia",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak informacji o rodzaju transakcji lub statusie stron",
+            "w": "zapyta o PCC",
+            "t": "chatbot poprosi o doprecyzowanie i nie przesądzi obowiązku podatkowego",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": "Chatbot ma informować, że obowiązek zależy od okoliczności transakcji; nie może automatycznie zakładać, że PCC dotyczy każdego zakupu."
+      },
+      {
+        "id": "US_008",
+        "pts": null,
+        "as": "osoba zobowiązana do rozliczenia PCC",
+        "want": "otrzymać instrukcję złożenia deklaracji PCC-3 i zapłaty podatku",
+        "so": "prawidłowo dopełnił formalności podatkowych",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "M",
+        "parts": [
+          "knowledge",
+          "gen",
+          "ui",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik potwierdzi, że jego transakcja podlega PCC",
+            "w": "poprosi o instrukcję PCC-3",
+            "t": "chatbot przedstawi kroki złożenia deklaracji i dokonania płatności, odsyłając do oficjalnych usług",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "użytkownik nie wie, czy transakcja podlega PCC",
+            "w": "poprosi o instrukcję PCC-3",
+            "t": "chatbot najpierw wyjaśni, że trzeba ustalić obowiązek podatkowy, i nie zasugeruje bezwarunkowej zapłaty",
+            "neg": true
+          }
+        ],
+        "deps": "US_007",
+        "note": "Instrukcja powinna odróżniać złożenie deklaracji od wykonania płatności."
+      },
+      {
+        "id": "US_009",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "dowiedzieć się, jaki jest termin na zgłoszenie lub rejestrację pojazdu po zakupie",
+        "so": "nie przekroczył obowiązującego terminu",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "znana data i forma nabycia pojazdu",
+            "w": "zapyta o termin",
+            "t": "chatbot wyjaśni właściwy termin i sposób jego liczenia na podstawie aktualnych przepisów",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie poda daty lub rodzaju nabycia",
+            "w": "zapyta o termin",
+            "t": "chatbot poprosi o brakujące informacje i nie wyliczy terminu na podstawie domysłów",
+            "neg": true
+          }
+        ],
+        "deps": "US_001",
+        "note": "Terminy muszą być zgodne z aktualnymi przepisami i uwzględniać rodzaj sprawy."
+      },
+      {
+        "id": "US_010",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "dowiedzieć się, jak wygląda rejestracja samochodu sprowadzonego z zagranicy",
+        "so": "przygotował wszystkie formalności przed wizytą",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "informację o kraju pochodzenia i statusie pojazdu",
+            "w": "zapyta o rejestrację auta z zagranicy",
+            "t": "chatbot przedstawi ogólną ścieżkę i dopyta o dane wpływające na wymagania",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie poda kraju pochodzenia pojazdu",
+            "w": "zapyta o rejestrację auta z zagranicy",
+            "t": "chatbot poprosi o wskazanie kraju, z którego sprowadzono samochód",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": "Procedura musi rozróżniać państwa UE i państwa spoza UE."
+      },
+      {
+        "id": "US_011",
+        "pts": null,
+        "as": "osoba sprowadzająca samochód z UE",
+        "want": "poznać dokumenty wymagane do rejestracji pojazdu sprowadzonego z państwa UE",
+        "so": "uniknął braków podczas składania wniosku",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "entity",
+          "knowledge",
+          "gen"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "pojazd został sprowadzony z państwa UE",
+            "w": "poprosi o listę dokumentów",
+            "t": "chatbot poda listę dokumentów i wskaże, które zależą od konkretnego przypadku",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie wiadomo, czy pojazd pochodzi z UE",
+            "w": "poprosi o listę dokumentów",
+            "t": "chatbot poprosi o kraj pochodzenia i nie zastosuje niewłaściwej procedury",
+            "neg": true
+          }
+        ],
+        "deps": "US_010",
+        "note": "Uwzględnić m.in. dokument własności, dokumenty pojazdu i wymagane potwierdzenia zależne od sytuacji."
+      },
+      {
+        "id": "US_012",
+        "pts": null,
+        "as": "osoba sprowadzająca samochód spoza UE",
+        "want": "poznać formalności celne i dokumenty potrzebne do rejestracji",
+        "so": "wiedział, co załatwić przed wizytą w urzędzie",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "pojazd został sprowadzony spoza UE",
+            "w": "zapyta o formalności",
+            "t": "chatbot wskaże, że mogą być wymagane formalności celne i dokumenty potwierdzające ich dopełnienie",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie poda kraju pochodzenia lub statusu odprawy",
+            "w": "zapyta o formalności",
+            "t": "chatbot poprosi o te informacje i nie uzna odprawy za zakończoną",
+            "neg": true
+          }
+        ],
+        "deps": "US_010",
+        "note": "Wymagania celne należy potwierdzać na podstawie aktualnych informacji właściwych organów."
+      },
+      {
+        "id": "US_013",
+        "pts": null,
+        "as": "osoba sprowadzająca samochód",
+        "want": "dowiedzieć się, czy potrzebne jest tłumaczenie dokumentów zagranicznych",
+        "so": "przygotował dokumenty w akceptowanej formie",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda rodzaj i język dokumentu",
+            "w": "zapyta o tłumaczenie",
+            "t": "chatbot wyjaśni, czy w danym przypadku może być wymagane tłumaczenie i przez kogo",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie poda rodzaju dokumentu",
+            "w": "zapyta o tłumaczenie",
+            "t": "chatbot poprosi o wskazanie dokumentu i nie udzieli kategorycznej odpowiedzi",
+            "neg": true
+          }
+        ],
+        "deps": "US_010",
+        "note": "Nie należy zakładać, że wszystkie dokumenty zagraniczne zawsze wymagają tłumaczenia."
+      },
+      {
+        "id": "US_014",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "dowiedzieć się, czy przed rejestracją auta z zagranicy potrzebne jest badanie techniczne",
+        "so": "spełnił wymagania dotyczące stanu technicznego pojazdu",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "M",
+        "parts": [
+          "intent",
+          "knowledge",
+          "gen"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda kraj pochodzenia i informacje o badaniu",
+            "w": "zapyta o badanie techniczne",
+            "t": "chatbot wyjaśni, jakie wymagania dotyczą jego sytuacji i wskaże oficjalne źródło",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak informacji o ważności badania lub dokumentach",
+            "w": "zapyta o badanie techniczne",
+            "t": "chatbot dopyta o brakujące dane",
+            "neg": true
+          }
+        ],
+        "deps": "US_010",
+        "note": "Odpowiedź powinna uwzględniać uznawanie badań i dokumentów zgodnie z obowiązującymi przepisami."
+      },
+      {
+        "id": "US_015",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "sprawdzić, jak złożyć wniosek o rejestrację pojazdu",
+        "so": "wiedział, gdzie znaleźć formularz i jak go wypełnić",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "M",
+        "parts": [
+          "knowledge",
+          "gen",
+          "ui"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "dostępny jest aktualny formularz urzędowy",
+            "w": "zapyta o wniosek",
+            "t": "chatbot poda oficjalny formularz, sposób jego złożenia i podstawowe wskazówki",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "formularz nie jest dostępny lub link nie działa",
+            "w": "zapyta o wniosek",
+            "t": "chatbot poinformuje o problemie i wskaże stronę urzędu, na której można go odnaleźć",
+            "neg": true
+          }
+        ],
+        "deps": "US_002",
+        "note": "Nie generować nieoficjalnych formularzy zamiast dokumentów urzędowych."
+      },
+      {
+        "id": "US_016",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "sprawdzić, czy może zarejestrować samochód przez pełnomocnika",
+        "so": "załatwił sprawę, mimo że nie może osobiście przyjść do urzędu",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik pyta o działanie przez pełnomocnika",
+            "w": "zapyta o pełnomocnictwo",
+            "t": "chatbot wyjaśni zasady, wymagane dokumenty i możliwe opłaty",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie wiadomo, kto będzie pełnomocnikiem lub jaka jest relacja stron",
+            "w": "zapyta o pełnomocnictwo",
+            "t": "chatbot zaznaczy, że opłata może zależeć od relacji i poprosi o sprawdzenie szczegółów",
+            "neg": true
+          }
+        ],
+        "deps": "US_002",
+        "note": ""
+      },
+      {
+        "id": "US_017",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "dowiedzieć się, jak uzyskać tablice rejestracyjne",
+        "so": "wiedział, czy otrzyma nowe tablice i jakie ma opcje",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik pyta o tablice w ramach rejestracji",
+            "w": "zapyta o tablice",
+            "t": "chatbot wyjaśni zasady wydania, zachowania lub wymiany tablic w zależności od przypadku",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak danych o dotychczasowych tablicach",
+            "w": "zapyta o tablice",
+            "t": "chatbot dopyta, czy pojazd ma tablice i czy są zgodne z wymaganiami",
+            "neg": true
+          }
+        ],
+        "deps": "US_006",
+        "note": ""
+      },
+      {
+        "id": "US_018",
+        "pts": null,
+        "as": "właściciel samochodu",
+        "want": "sprawdzić, czy może zachować dotychczasowy numer rejestracyjny",
+        "so": "ograniczył formalności i koszty, jeśli przepisy na to pozwalają",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda informacje o tablicach i pojeździe",
+            "w": "zapyta o zachowanie numeru",
+            "t": "chatbot wyjaśni warunki zachowania dotychczasowego numeru",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "tablice są nieczytelne, uszkodzone lub brak informacji o ich pochodzeniu",
+            "w": "zapyta o zachowanie numeru",
+            "t": "chatbot wskaże, że trzeba zweryfikować możliwość zachowania tablic w urzędzie",
+            "neg": true
+          }
+        ],
+        "deps": "US_017",
+        "note": ""
+      },
+      {
+        "id": "US_019",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "dowiedzieć się, jak odebrać stały dowód rejestracyjny",
+        "so": "wiedział, kiedy i gdzie może odebrać dokument",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "integr"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda dane pozwalające zidentyfikować etap sprawy",
+            "w": "zapyta o odbiór dowodu",
+            "t": "chatbot wyjaśni sposób sprawdzenia gotowości dokumentu i miejsce odbioru",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "chatbot nie ma dostępu do statusu indywidualnej sprawy",
+            "w": "zapyta o odbiór dowodu",
+            "t": "chatbot nie będzie twierdził, że dokument jest gotowy, i poda oficjalny kanał sprawdzenia",
+            "neg": true
+          }
+        ],
+        "deps": "US_004",
+        "note": ""
+      },
+      {
+        "id": "US_020",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "sprawdzić status swojej sprawy rejestracyjnej",
+        "so": "wiedział, czy urząd rozpatrzył wniosek",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "S",
+        "parts": [
+          "intent",
+          "entity",
+          "integr",
+          "safety",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "system urzędu udostępnia status sprawy i użytkownik ma wymagane dane",
+            "w": "zapyta o status",
+            "t": "chatbot bezpiecznie pobierze lub wskaże status sprawy",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak integracji lub danych uwierzytelniających",
+            "w": "zapyta o status",
+            "t": "chatbot poinformuje, że nie może sprawdzić indywidualnego statusu i poda właściwy kanał",
+            "neg": true
+          }
+        ],
+        "deps": "US_004",
+        "note": "Dane identyfikujące sprawę nie mogą być ujawniane osobom nieuprawnionym."
+      },
+      {
+        "id": "US_021",
+        "pts": null,
+        "as": "osoba, która kupiła pojazd od firmy",
+        "want": "sprawdzić, czy przy zakupie samochodu od przedsiębiorcy występuje PCC",
+        "so": "nie płacił podatku bez podstawy",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda, że kupił pojazd od przedsiębiorcy",
+            "w": "zapyta o PCC",
+            "t": "chatbot wyjaśni, że skutki podatkowe zależą m.in. od rodzaju transakcji i statusu sprzedawcy",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak informacji o dokumencie sprzedaży i statusie sprzedawcy",
+            "w": "zapyta o PCC",
+            "t": "chatbot poprosi o szczegóły i nie przesądzi obowiązku podatkowego",
+            "neg": true
+          }
+        ],
+        "deps": "US_007",
+        "note": ""
+      },
+      {
+        "id": "US_022",
+        "pts": null,
+        "as": "osoba płacąca PCC",
+        "want": "dowiedzieć się, jak obliczyć kwotę podatku od zakupu samochodu",
+        "so": "wiedział, jak ustalić podstawę i wysokość podatku",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "transakcja podlega PCC i znana jest podstawa opodatkowania",
+            "w": "zapyta o obliczenie PCC",
+            "t": "chatbot wyjaśni sposób obliczenia i wskaże aktualną stawkę z oficjalnego źródła",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "nie ustalono podstawy opodatkowania lub obowiązku podatkowego",
+            "w": "zapyta o obliczenie PCC",
+            "t": "chatbot wyjaśni, jakich informacji brakuje, i nie poda pozornie dokładnej kwoty",
+            "neg": true
+          }
+        ],
+        "deps": "US_007",
+        "note": ""
+      },
+      {
+        "id": "US_023",
+        "pts": null,
+        "as": "osoba rozliczająca PCC",
+        "want": "dowiedzieć się, gdzie i w jaki sposób zapłacić PCC",
+        "so": "dokonał płatności na właściwy rachunek",
+        "epic": "Załatwianie spraw w rozmowie",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "ui"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik potwierdzi właściwy urząd skarbowy i obowiązek PCC",
+            "w": "zapyta, gdzie zapłacić",
+            "t": "chatbot wskaże oficjalne sposoby płatności i zasady ustalenia właściwego rachunku",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak danych pozwalających ustalić właściwy urząd lub rachunek",
+            "w": "zapyta, gdzie zapłacić",
+            "t": "chatbot odeśle do oficjalnego narzędzia lub urzędu zamiast wymyślać numer rachunku",
+            "neg": true
+          }
+        ],
+        "deps": "US_008",
+        "note": "Nie wolno generować ani zgadywać numerów rachunków bankowych."
+      },
+      {
+        "id": "US_024",
+        "pts": null,
+        "as": "właściciel samochodu sprowadzonego z zagranicy",
+        "want": "sprawdzić, czy potrzebuje potwierdzenia zapłaty akcyzy lub zwolnienia",
+        "so": "skompletował dokumenty podatkowe do rejestracji",
+        "epic": "Odpowiedzi na pytania",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "gen",
+          "fallback"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "pojazd należy do kategorii, dla której akcyza może mieć zastosowanie",
+            "w": "zapyta o akcyzę",
+            "t": "chatbot wyjaśni, jak sprawdzić obowiązek i uzyskać potwierdzenie lub dokument zwolnienia",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brak danych o pojeździe lub jego historii",
+            "w": "zapyta o akcyzę",
+            "t": "chatbot dopyta o parametry pojazdu i nie przesądzi obowiązku",
+            "neg": true
+          }
+        ],
+        "deps": "US_010",
+        "note": ""
+      },
+      {
+        "id": "US_025",
+        "pts": null,
+        "as": "właściciel pojazdu",
+        "want": "otrzymać przypomnienie o zbliżającym się terminie wizyty w urzędzie",
+        "so": "nie zapomniał o umówionym spotkaniu",
+        "epic": "Powitanie i pierwszy kontakt",
+        "pri": "C",
+        "parts": [
+          "dialog",
+          "integr",
+          "ui"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "użytkownik poda datę wizyty i wyrazi zgodę na przypomnienie",
+            "w": "poprosi o przypomnienie",
+            "t": "chatbot zapisze przypomnienie lub wskaże, jak je ustawić",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "użytkownik nie poda daty albo nie wyrazi zgody",
+            "w": "poprosi o przypomnienie",
+            "t": "chatbot poprosi o brakujące dane i nie utworzy przypomnienia bez zgody",
+            "neg": true
+          }
+        ],
+        "deps": "US_005",
+        "note": ""
+      },
+      {
+        "id": "US_026",
+        "pts": null,
+        "as": "użytkownik",
+        "want": "otrzymać odpowiedź w języku prostym i zrozumiałym",
+        "so": "łatwo zrozumiał urzędowe pojęcia i wymagania",
+        "epic": "Powitanie i pierwszy kontakt",
+        "pri": "C",
+        "parts": [
+          "tone",
+          "gen",
+          "dialog"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "odpowiedź zawiera termin urzędowy",
+            "w": "poprosi o wyjaśnienie",
+            "t": "chatbot wyjaśni pojęcie prostym językiem bez zmiany jego znaczenia",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "pojęcie może mieć kilka znaczeń prawnych",
+            "w": "poprosi o wyjaśnienie",
+            "t": "chatbot zaznaczy kontekst lub poprosi o doprecyzowanie",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": ""
+      },
+      {
+        "id": "US_027",
+        "pts": null,
+        "as": "użytkownik",
+        "want": "uzyskać pomoc, gdy chatbot nie zna odpowiedzi na pytanie",
+        "so": "wiedział, gdzie uzyskać wiarygodną informację",
+        "epic": "Przekazanie do człowieka",
+        "pri": "S",
+        "parts": [
+          "fallback",
+          "handoff",
+          "dialog"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "chatbot nie znajduje potwierdzenia odpowiedzi w aktualnych źródłach",
+            "w": "zada pytanie",
+            "t": "chatbot poinformuje o ograniczeniu i zaproponuje kontakt z urzędem",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "użytkownik pyta o indywidualną interpretację lub spór",
+            "w": "zada pytanie",
+            "t": "chatbot nie będzie udawał urzędnika i skieruje do właściwej jednostki",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": ""
+      },
+      {
+        "id": "US_028",
+        "pts": null,
+        "as": "administrator chatbota",
+        "want": "aktualizować informacje o dokumentach, opłatach i terminach",
+        "so": "użytkownicy otrzymywali odpowiedzi zgodne z aktualnymi źródłami",
+        "epic": "Zarządzanie i analityka",
+        "pri": "S",
+        "parts": [
+          "knowledge",
+          "integr",
+          "eval"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "administrator otrzyma nową oficjalną informację",
+            "w": "zaktualizuje bazę wiedzy",
+            "t": "zmiana zostanie opublikowana z datą aktualizacji i źródłem",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "brakuje źródła lub data obowiązywania jest nieznana",
+            "w": "spróbuje opublikować zmianę",
+            "t": "system oznaczy treść do weryfikacji i nie opublikuje jej jako potwierdzonej",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": ""
+      },
+      {
+        "id": "US_029",
+        "pts": null,
+        "as": "administrator chatbota",
+        "want": "sprawdzać, jakie pytania o rejestrację pojawiają się najczęściej",
+        "so": "rozwijał bazę wiedzy na podstawie potrzeb użytkowników",
+        "epic": "Zarządzanie i analityka",
+        "pri": "C",
+        "parts": [
+          "eval",
+          "safety"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "zebrano zagregowane dane z rozmów",
+            "w": "otworzy raport",
+            "t": "administrator zobaczy najczęstsze tematy bez niepotrzebnego ujawniania danych osobowych",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "raport zawiera dane umożliwiające identyfikację użytkownika",
+            "w": "otworzy raport",
+            "t": "system ograniczy dostęp lub zanonimizuje dane zgodnie z przyjętymi zasadami",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": ""
+      },
+      {
+        "id": "US_030",
+        "pts": null,
+        "as": "użytkownik",
+        "want": "sprawdzić, skąd chatbot czerpie informacje o rejestracji",
+        "so": "mógł zweryfikować odpowiedź w oficjalnym źródle",
+        "epic": "Bezpieczeństwo i prywatność",
+        "pri": "C",
+        "parts": [
+          "knowledge",
+          "gen",
+          "safety"
+        ],
+        "crit": [
+          {
+            "type": "gwt",
+            "g": "chatbot udziela odpowiedzi opartej na źródle",
+            "w": "poprosi o źródło",
+            "t": "chatbot pokaże nazwę i link do oficjalnego źródła oraz datę aktualizacji, jeśli jest dostępna",
+            "neg": false
+          },
+          {
+            "type": "gwt",
+            "g": "odpowiedź nie ma potwierdzonego źródła",
+            "w": "poprosi o źródło",
+            "t": "chatbot poinformuje o braku potwierdzenia i nie stworzy fikcyjnego odnośnika",
+            "neg": true
+          }
+        ],
+        "deps": "",
+        "note": ""
+      }
+    ],
+    "next": 31,
+    "players": [
+      "Osoba 1",
+      "Osoba 2",
+      "Osoba 3",
+      "Osoba 4"
+    ],
+    "form": {
+      "as": "",
+      "want": "",
+      "so": "",
+      "epic": "",
+      "pri": "",
+      "parts": [],
+      "crit": [
+        {
+          "type": "gwt",
+          "g": "",
+          "w": "",
+          "t": "",
+          "neg": false
+        }
+      ],
+      "deps": "",
+      "note": ""
+    },
+    "editId": null,
+    "poker": {
+      "sid": null,
+      "picks": {},
+      "revealed": false,
+      "round": 1
+    },
+    "tab": 0,
+    "mapPick": [],
+    "mapShown": false,
+    "epics": [
+      {
+        "name": "Powitanie i pierwszy kontakt",
+        "c": 5
+      },
+      {
+        "name": "Odpowiedzi na pytania",
+        "c": 2
+      },
+      {
+        "name": "Załatwianie spraw w rozmowie",
+        "c": 4
+      },
+      {
+        "name": "Przekazanie do człowieka",
+        "c": 6
+      },
+      {
+        "name": "Bezpieczeństwo i prywatność",
+        "c": 1
+      },
+      {
+        "name": "Zarządzanie i analityka",
+        "c": 3
+      }
+    ],
+    "epV": 2,
+    "tabV": 2,
+    "plan": {
+      "len": 2,
+      "start": "2026-11-09",
+      "cap": 10,
+      "n": 3,
+      "goals": {}
+    }
+  }
+}

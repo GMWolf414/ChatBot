@@ -1,0 +1,117 @@
+{
+  "sources": [
+    {
+      "id": 1,
+      "title": "Informator gov.pl – Zarejestruj używany samochód kupiony w Polsce",
+      "short": "gov.pl – rejestracja pojazdu",
+      "link": "https://www.gov.pl/web/gov/zarejestruj-pojazd",
+      "owner": "Ministerstwo Cyfryzacji / KPRM (portal gov.pl)",
+      "rights": "urzedowy",
+      "personal_data": "nie",
+      "valid_to": "2026-12-31",
+      "responsible": "Zespół AC Pajace",
+      "notes": "Dotyczy historyjek US_001–US_006, US_009, US_015–US_020."
+    },
+    {
+      "id": 2,
+      "title": "Informator gov.pl – Zarejestruj pojazd sprowadzony z zagranicy (UE i spoza UE)",
+      "short": "gov.pl – pojazd z zagranicy",
+      "link": "https://www.gov.pl/web/gov/zarejestruj-pojazd",
+      "owner": "Ministerstwo Cyfryzacji / KPRM (portal gov.pl)",
+      "rights": "urzedowy",
+      "personal_data": "nie",
+      "valid_to": "2026-12-31",
+      "responsible": "Zespół AC Pajace",
+      "notes": "Dotyczy historyjek US_010–US_014, US_024."
+    },
+    {
+      "id": 3,
+      "title": "Portal podatki.gov.pl oraz PUESC – Podatek PCC-3 przy zakupie pojazdu i akcyza (AKC-U/S)",
+      "short": "podatki.gov.pl i PUESC",
+      "link": "https://www.podatki.gov.pl/pcc-sd/abc-pcc/zakup-samochodu/ oraz https://puesc.gov.pl",
+      "owner": "Ministerstwo Finansów / Krajowa Administracja Skarbowa",
+      "rights": "urzedowy",
+      "personal_data": "nie",
+      "valid_to": "2026-12-31",
+      "responsible": "Zespół AC Pajace",
+      "notes": "Dotyczy historyjek US_007, US_008, US_013, US_021–US_023."
+    },
+    {
+      "id": 4,
+      "title": "Ustawa z dnia 20 czerwca 1997 r. – Prawo o ruchu drogowym (art. 72–73aa)",
+      "short": "Prawo o ruchu drogowym (ISAP)",
+      "link": "ISAP (isap.sejm.gov.pl)",
+      "owner": "Sejm Rzeczypospolitej Polskiej (akt normatywny)",
+      "rights": "urzedowy",
+      "personal_data": "nie",
+      "valid_to": "2026-12-31",
+      "responsible": "Zespół AC Pajace",
+      "notes": "Podstawa prawna terminów 30/90 dni, zachowania tablic i zastąpienia zawiadomienia o nabyciu wnioskiem o rejestrację."
+    }
+  ],
+  "facts": [
+    {
+      "id": "W1",
+      "topic": "Dokumenty do rejestracji auta kupionego w Polsce",
+      "content": "Wymagane są: wniosek o rejestrację, dowód własności pojazdu (umowa kupna-sprzedaży lub faktura), dotychczasowy dowód rejestracyjny z ważnym badaniem technicznym, tablice rejestracyjne, dokument tożsamości, potwierdzenie wniesienia opłat oraz ważna polisa OC.",
+      "source_id": 1,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_001, US_002"
+    },
+    {
+      "id": "W2",
+      "topic": "Właściwy urząd rejestracji",
+      "content": "Pojazd rejestruje się w wydziale komunikacji starostwa powiatowego, urzędu miasta (w miastach na prawach powiatu) lub urzędu dzielnicy (w Warszawie) właściwym dla miejsca stałego lub czasowego zamieszkania właściciela.",
+      "source_id": 1,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_003"
+    },
+    {
+      "id": "W3",
+      "topic": "Zachowanie tablic i opłaty za rejestrację z Polski",
+      "content": "Dotychczasowe polskie tablice rejestracyjne można zachować bez wymiany (jeśli są czytelne i zgodne z aktualnym wzorem) – łączny koszt rejestracji wynosi wtedy 66,50 zł. Przy wymianie tablic na standardowe koszt wynosi 160 zł, a przy tablicach indywidualnych 1080 zł.",
+      "source_id": 1,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_006, US_017, US_018"
+    },
+    {
+      "id": "W4",
+      "topic": "Termin rejestracji pojazdu",
+      "content": "Wniosek o rejestrację pojazdu trzeba złożyć w ciągu 30 dni od daty zakupu w Polsce lub sprowadzenia auta z zagranicy (90 dni dla przedsiębiorców prowadzących obrót pojazdami). Złożenie wniosku o rejestrację zastępuje dawny obowiązek zgłoszenia nabycia.",
+      "source_id": 4,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_009"
+    },
+    {
+      "id": "W5",
+      "topic": "Sprowadzenie samochodu z UE i spoza UE",
+      "content": "Oprócz podstawowych dokumentów wymagane są: zagraniczny dowód rejestracyjny, tłumaczenie przysięgłe na język polski (nie jest wymagane dla zharmonizowanych kodów w dowodach z UE, jeśli urząd nie zgłasza wątpliwości), potwierdzenie zapłaty akcyzy lub zwolnienia (AKC-U/S) oraz zaświadczenie o pozytywnym badaniu technicznym w Polsce (jeśli brak ważnego badania z UE lub auto pochodzi spoza UE). Dla pojazdu spoza UE konieczny jest także dokument odprawy celnej.",
+      "source_id": 2,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_010–US_014, US_024"
+    },
+    {
+      "id": "W6",
+      "topic": "Rejestracja przez pełnomocnika i odbiór stałego dowodu",
+      "content": "Rejestracja przez pełnomocnika wymaga pisemnego pełnomocnictwa oraz opłaty skarbowej 17 zł (zwolnieni z opłaty są małżonek, rodzice, dziadkowie, dzieci, wnuki i rodzeństwo). W dniu złożenia wniosku urząd wydaje pozwolenie czasowe ważne 30 dni, a gotowość stałego dowodu rejestracyjnego do odbioru sprawdza się na stronie info-car.pl lub w urzędzie.",
+      "source_id": 1,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_015, US_016, US_019, US_020"
+    },
+    {
+      "id": "W7",
+      "topic": "Podatek PCC-3 po zakupie samochodu",
+      "content": "Podatek od czynności cywilnoprawnych (PCC) płaci się przy zakupie auta od osoby prywatnej (na umowę sprzedaży) o wartości rynkowej powyżej 1000 zł. Stawka wynosi 2% wartości rynkowej pojazdu, a deklarację PCC-3 trzeba złożyć w ciągu 14 dni od zawarcia umowy (np. przez e-Urząd Skarbowy) i wpłacić podatek na mikrorachunek podatkowy. Przy zakupie od firmy na fakturę VAT lub VAT-marża podatek PCC nie obowiązuje.",
+      "source_id": 3,
+      "valid_to": "2026-12-31",
+      "status": "approved",
+      "stories": "US_007, US_008, US_021–US_023"
+    }
+  ]
+}

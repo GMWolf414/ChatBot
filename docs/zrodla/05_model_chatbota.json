@@ -1,0 +1,46 @@
+{
+  "architektura": "Hybrydowy",
+  "model": "",
+  "dostawcaAI": "",
+  "kanal": "",
+  "elementy": [
+    "Przygotowanie tekstu",
+    "Klasyfikator intencji i ekstrakcja encji",
+    "Duży model językowy przez API",
+    "Zarządzanie dialogiem",
+    "Pamięć rozmowy",
+    "Model embeddingów",
+    "Baza wektorowa",
+    "Opisy narzędzi i integracje",
+    "Szablony odpowiedzi",
+    "Zabezpieczenia",
+    "Przekazanie człowiekowi"
+  ],
+  "drogaWiadomosci": [
+    "Użytkownik",
+    "Kanał",
+    "Zabezpieczenia wejścia",
+    "Przygotowanie tekstu",
+    "Klasyfikator intencji i encje",
+    "Zarządzanie dialogiem",
+    {
+      "galezie": [
+        {
+          "kiedy": "znana intencja",
+          "kroki": [
+            "Szablony odpowiedzi (NLG)"
+          ]
+        },
+        {
+          "kiedy": "pozostałe pytania",
+          "kroki": [
+            "Wyszukiwanie w bazie wiedzy",
+            "Duży model językowy",
+            "Zabezpieczenia wyjścia"
+          ]
+        }
+      ]
+    },
+    "Wysłanie odpowiedzi"
+  ]
+}

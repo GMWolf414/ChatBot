@@ -1,0 +1,214 @@
+{
+ "app": "warsztat-podroz-persony",
+ "version": 1,
+ "savedAt": "2026-10-28T15:18:53.393Z",
+ "team": "AC Pajace",
+ "bot": "Asystent rejestracji samochodu",
+ "state": {
+  "team": "AC Pajace",
+  "members": "Oskar Pietrzak, Michał Pakuła, Mateusz Pluta",
+  "bot": "Asystent rejestracji samochodu",
+  "p1": {
+   "name": "Henryk",
+   "age": "41",
+   "role": "Kupił samochód na firmę",
+   "goals": [
+    "Odpowiedzieć na pytania dotyczące rejestracji samochodu",
+    "Uświadomić o terminach",
+    "Poinformować o konieczności odbycia przeglądu technicznego"
+   ],
+   "fears": "Sam fakt technologii, bo nie odnajduje się w erze technologii",
+   "context": "Na swojej motoroli poza domem  i 5-letnim komputerze syna w domu, notorycznie    ",
+   "exp": "Posiada jedynie doświadczenie z ChatGPT tworząc filmiki z filtrami.",
+   "detail": "Jeździ Hondą Civic UFO.",
+   "basis": "Założenia zespołu",
+   "m1": "Mężczyzna, 41 lat, nieszczęśliwie żonaty, firmie grozi bankructwo, zainwestował ostatnie pieniądze w kryptowaluty i samochód do rozwożenia cateringu.",
+   "m2": "Uratować firmę i zarejestrować samochód",
+   "m3": "Frustrują go urzędy, żona i somsiad.",
+   "m4": "Niemowa",
+   "m5": "Walczy o przetrwanie firmy pracując od 8 do 20, wraca zmęczony i usypia oglądając mecz",
+   "m6": "Tęskni za biznesem, który prowadził za młodości który przynosił mu zyski",
+   "m7": "Złośliwe komentarze i bycia ocenianym przez sąsiada w kontekście jego nietrafionych decyzji biznesowych i inwestycji w kryptowaluty"
+  },
+  "p2": {
+   "name": "Bartek",
+   "age": "27",
+   "role": "student 3. roku",
+   "goals": [
+    "",
+    "",
+    ""
+   ],
+   "fears": "",
+   "context": "",
+   "exp": "",
+   "detail": "",
+   "basis": "",
+   "m1": "Student, rejestruje swoje pierwsze auto. Jest zestresowany bo bedzie to robil pierwszy raz. Stresuje go niepowodzenie za pierwszym razem.",
+   "m2": "Zarejestrowac samochód bez wiekszych problemów.",
+   "m3": "Otacza się głównie mediami, nie ma wzorców",
+   "m4": "Po co te studia",
+   "m5": "Wstaje, idzie na uczelnie, wraca z uczelni, robi zadanie z terminem do północy i idzie spac",
+   "m6": "Nie wiem",
+   "m7": "Ma oczekiwania od rodziców, że zrobi to sam",
+   "needs": [
+    "Pomoc z PCC",
+    "Pomoc z tłumaczeniem dokumentów samochodu z zagranicy"
+   ],
+   "conflict": "Konkretne odpowiedzi bez zadawania dodatkowych  zbędnych pytań"
+  },
+  "pr": {
+   "start": "Potrzebuję zarejestrować samochód",
+   "whys": [
+    "Bo kupiłem nowy i sam nie potrafię tego zrobić",
+    "Bo nigdy nie miałem samochodu i nie miałem potrzeby tego robić",
+    "",
+    ""
+   ],
+   "problem": "Nowi kierowcy nie potrafią załatwić formalności związanych z rejestracją"
+  },
+  "goal": {
+   "s": "rozwiązania problemów z rejestracją samochodu",
+   "m": "Liczba młodych kierowców bezbłędnie rejestrujących samochód z użyciem chatbota",
+   "a": "Twórca chatbota",
+   "r": "z około 64 400 do 80 500 osób",
+   "t": "co roku"
+  },
+  "nsm": {
+   "metric": "Miesięczna liczba poprawnie wypełnionych dokumentów do rejestracji",
+   "inputs": [
+    "odsetek najczęściej składanych dokumentów",
+    "odsetek kierowców korzystających z chatbota"
+   ]
+  },
+  "j": {
+   "scenario": "Henryk chce zarejestrować samochód bez konieczności wielokrotnego chodzenia po urzędach",
+   "mode": "tobe",
+   "asis": {
+    "stages": [
+     {
+      "n": "Szukanie informacji",
+      "d": "Szuka dokumentów potrzebnych do rejestracji",
+      "tp": "Strona urzędu",
+      "th": "\"To musi być proste\"",
+      "e": "0",
+      "op": ""
+     },
+     {
+      "n": "Znalezienie informacji",
+      "d": "Czyta dokument, żeby dowiedzieć się czego potrzebuje",
+      "tp": "Dokument",
+      "th": "\"Muszę to wszystko przeczytac?\"",
+      "e": "-1",
+      "op": ""
+     },
+     {
+      "n": "Telefon do urzędu",
+      "d": "Dzwoni do urzędu bo nie do końca rozumie co musi ze sobą wziąć i jakie terminy go obowiązują",
+      "tp": "Telefon",
+      "th": "\"Nie rozumiem tego\"",
+      "e": "-2",
+      "op": ""
+     },
+     {
+      "n": "Zanotowanie potrzebnych informacji",
+      "d": "Zapisuje informacje udzielone przez urzednika",
+      "tp": "Karta papieru",
+      "th": "\"Nie mozna było tak od razu napisac\"",
+      "e": "1",
+      "op": ""
+     },
+     {
+      "n": "Rejestracja",
+      "d": "Rejestruje samochód w urzędzie",
+      "tp": "Urząd",
+      "th": "",
+      "e": "2",
+      "op": ""
+     }
+    ]
+   },
+   "tobe": {
+    "stages": [
+     {
+      "n": "Szuka informacji",
+      "d": "Wchodzi na strone szukajac potrzebnych informacji",
+      "tp": "Strona",
+      "th": "",
+      "e": "0",
+      "op": ""
+     },
+     {
+      "n": "Zagubienie w dokumentach",
+      "d": "Nie rozumie czytanego dokumentu",
+      "tp": "Dokument",
+      "th": "",
+      "e": "-2",
+      "op": ""
+     },
+     {
+      "n": "Rozmowa z chatbotem",
+      "d": "Rozmawia z chatbotem, który zaoferował pomoc.",
+      "tp": "Chatbot",
+      "th": "",
+      "e": "1",
+      "op": ""
+     },
+     {
+      "n": "Znalezienie informacji",
+      "d": "Po rozmowie z chatem wie jakie obowiazuja go terminy i co ma ze soba wziac do urzedu",
+      "tp": "Chatbot",
+      "th": "",
+      "e": "2",
+      "op": ""
+     },
+     {
+      "n": "Wizyta w urzędzie",
+      "d": "Idzie do urzędu zarejestrować samochód",
+      "tp": "Urząd",
+      "th": "",
+      "e": "2",
+      "op": ""
+     }
+    ]
+   }
+  },
+  "mvp": {
+   "list": [
+    {
+     "id": "fy6kysh7",
+     "t": "Podanie obowiązujących terminów przy rejestracji samochodu ",
+     "r": "",
+     "w": ""
+    },
+    {
+     "id": "f1l8xu1f",
+     "t": "Wygenerowanie spersonalizowanej listy wymaganych dokumentów",
+     "r": "",
+     "w": ""
+    },
+    {
+     "id": "f6a0qnj9",
+     "t": "Poinformowanie o konieczności odbycia przeglądu technicznego",
+     "r": "",
+     "w": ""
+    },
+    {
+     "id": "cut"
+    },
+    {
+     "id": "fa0m0gn0",
+     "t": "Udzielenie pomocy w rozliczeniu podatku PCC",
+     "r": "wymaga integracji z innym systemem",
+     "w": "po ocenie pierwszej wersji"
+    },
+    {
+     "id": "fywerw7e",
+     "t": "Dostarczenie instrukcji dotyczących tłumaczenia zagranicznych dokumentów",
+     "r": "brak czasu",
+     "w": "do decyzji interesariuszy"
+    }
+   ]
+  }
+ }
+}
