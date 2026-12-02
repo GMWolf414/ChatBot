@@ -251,6 +251,13 @@ VEHICLE_SCOPE = re.compile(
     r"starostw|wydzial\w* komunikacji|prawo o ruchu|e-?urzad|info-?car|zbyci|zlomowan|demontaz|czasowe wycofanie|wtornik|homologac|"
     r"tablice zerowe|zolt\w* tablic|zabytk|oc\b.{0,20}\b(rejestr|zbyci)")
 
+# Pytania, na które szablony (rejestracja zakupionego auta) NIE odpowiadają: wtórniki i zgubione dokumenty, pojazdy zabytkowe,
+# sprzedaż i wyrejestrowanie. Trafiają do wyszukiwania w bazie, a gdy jej brak – do wiedzy ogólnej Gemini.
+OFF_TEMPLATE = re.compile(r"\bwtornik|\bduplikat|\b(zgubi|zagubi|utrac|utrat|zniszcz|uszkodz|skradz|ukradl|ukradli)\w*\b.{0,30}\b(dowod|tablic|nalepk|karta|karte|karty|dokument)|"
+                          r"\bzabytk|\bhistoryczn|\bkolekcjon|\byoungtimer")
+SALE_DEREG = re.compile(r"\bsprzed(aj|aje|ac|am|al|ala|ali|az|aza|azy|aniu)\w*|\bsprzedal\w*|\bzbyci\w*|\bzbyc\b|\bzbyl\w*|\bwyrejestr\w*")
+BUYING = re.compile(r"\b(kupi|kupn|kupu|zakup|nabyc|nabyl|nabyw|sprowadz)\w*|\bnowy wlasciciel")
+
 FEES_CONTEXT = re.compile(r"rejestr|tablic|zarejestr|\bpcc|akcyz|tlumacz|pelnomoc|oplat\w* skarbow|oplat\w* za")
 FEES_FOLLOWUP = re.compile(r"^(a )?(ile|jaki)( to| to jest)? (kosztuje|wynosi|zaplace|place|to bedzie|bedzie kosztowac)( to)?$|^(a )?(jakie|ile) oplat\w*$")
 
@@ -426,6 +433,10 @@ def analyze(text: str) -> Analysis:
     # „ile kosztuje…” dotyczy opłat rejestracyjnych tylko w kontekście rejestracji (inaczej: np. wtórnik nalepki → brak w bazie)
     if "fees" in a.topics and not FEES_CONTEXT.search(f) and not FEES_FOLLOWUP.match(f.strip(" ?!.")):
         del a.topics["fees"]
+
+    # szablony opisują rejestrację kupionego auta – pytania o wtórniki, pojazdy zabytkowe, sprzedaż i wyrejestrowanie idą do bazy / modelu
+    if a.topics and (OFF_TEMPLATE.search(f) or (SALE_DEREG.search(f) and not BUYING.search(f))):
+        a.topics = {}
 
     # --- intencje specjalne (wyłączne)
     if looks_like_injection(f):

@@ -76,3 +76,44 @@ def test_general_mode_not_used_in_templates_mode_or_without_key(pipeline, storag
 def test_general_replies_count_towards_daily_llm_budget(llm_pipeline, storage):
     ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__")
     assert storage.stat_today("event", "llm_call") >= 1
+
+
+def test_plain_text_no_answer_from_model_also_triggers_general_mode(llm_pipeline, fake_gemini):
+    """Prawdziwy Gemini zwykle pisze „Nie mam tej informacji…” zamiast znacznika – to też oznacza brak wiedzy w bazie."""
+    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __PLAINNO__")
+    assert rep.route == "llm_general" and rep.text.startswith("**Uwaga:**")
+    assert "Nie mam tej informacji w zatwierdzonych" not in rep.text                      # zdanie „nie wiem” nie wycieka do użytkownika
+    shown = "".join(str(e[1]) for e in events if e[0] == "chunk")
+    assert "Nie mam tej informacji w zatwierdzonych" not in shown
+
+
+def test_plain_text_no_answer_with_general_off_says_no_info(llm_pipeline, storage):
+    storage.set_setting("general_llm_fallback", False)
+    rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __PLAINNO__")
+    assert rep.route == "no_info" and "model_no_answer" in rep.flags
+
+
+@pytest.mark.parametrize("q", ["Ile kosztuje wtórnik dowodu rejestracyjnego?", "Co zrobić gdy zgubiłem dowód rejestracyjny?",
+                               "Jak wyrejestrować sprzedane auto?", "Czy auto zabytkowe wymaga badania technicznego?",
+                               "Ile mam czasu na wyrejestrowanie auta po sprzedaży?"])
+def test_questions_outside_registration_templates_are_not_answered_with_registration_templates(pipeline, q):
+    from chatbot.intents import analyze
+    assert analyze(q).topics == {} and analyze(q).vehicle_scope
+
+
+@pytest.mark.parametrize("q,route", [("Ile kosztuje rejestracja?", "template"), ("Ile mam czasu na rejestrację auta po zakupie?", "template"),
+                                     ("Kupiłem auto od osoby prywatnej, czy muszę zapłacić PCC?", "template")])
+def test_known_intents_still_use_templates(llm_pipeline, storage, q, route):
+    storage.set_setting("response_mode", "hybrid")
+    rep, _, _ = ask(llm_pipeline, q)
+    assert rep.route == route
+
+
+def test_non_answer_detector_does_not_flag_real_answers():
+    from chatbot.pipeline import NON_ANSWER
+    from chatbot.nlp import fold
+    for ok in ["Nie mam dostępu do aktualnego kalendarza rezerwacji konkretnego urzędu.", "Tak, dotychczasowe polskie tablice można zachować.",
+               "Według zatwierdzonych informacji (W4): termin wynosi 30 dni."]:
+        assert not NON_ANSWER.search(fold(ok)[:95])
+    for bad in ["Nie mam tej informacji.", "Dzień dobry. Niestety nie posiadam informacji na ten temat.", "Brak informacji w zatwierdzonej bazie."]:
+        assert NON_ANSWER.search(fold(bad)[:95])
