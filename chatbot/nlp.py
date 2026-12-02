@@ -20,9 +20,24 @@ prosze prosz chce chcialbym chcialabym czesc hej witam dzien dobry
 """.split())
 
 
+# Znaki niewidoczne (zero-width, kierunku tekstu, soft hyphen…) służą do „rozbijania” słów kluczowych, np. „ig\u200bnoruj”.
+_INVISIBLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]")
+# Litery cyrylicy i greki wyglądające jak łacińskie – używane do omijania filtrów („ignоruj” z cyrylicznym „о”).
+_CONFUSABLES = str.maketrans({
+    "а": "a", "в": "b", "е": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x",
+    "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ԛ": "q", "ԝ": "w", "ё": "e",
+    "α": "a", "β": "b", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+})
+
+
+def strip_invisible(text: str) -> str:
+    return _INVISIBLE.sub("", text or "")
+
+
 def fold(text: str) -> str:
-    """Małe litery, bez polskich znaków diakrytycznych, znormalizowane białe znaki."""
-    text = unicodedata.normalize("NFKC", text or "").lower().translate(_PL).replace("ł", "l")
+    """Małe litery, bez polskich znaków diakrytycznych i znaków niewidocznych, litery cyrylicy/greki → łacińskie, białe znaki."""
+    text = strip_invisible(unicodedata.normalize("NFKC", text or "")).lower().translate(_CONFUSABLES)
+    text = text.translate(_PL).replace("ł", "l")
     text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", text).strip()
 
@@ -33,7 +48,8 @@ def strip_emoji(text: str) -> str:
 
 def preprocess(text: str) -> str:
     """Czyści wiadomość użytkownika: znaki sterujące, zbędne spacje, powtórzenia znaków interpunkcyjnych."""
-    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", text or "")
+    text = strip_invisible(text or "")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", text)
     text = re.sub(r"[ \t ]+", " ", text).strip()
     return text
 

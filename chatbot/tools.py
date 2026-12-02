@@ -7,6 +7,7 @@ dopóki administrator nie zatwierdzi narzędzi.
 from __future__ import annotations
 
 import hashlib
+import html
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -16,6 +17,8 @@ from .storage import TOOL_FACTS, TZ  # noqa: F401
 
 REG_DAYS = 30          # W4
 REG_DAYS_BUSINESS = 90  # W4 – przedsiębiorcy prowadzący obrót pojazdami
+DEREG_DAYS = 30        # zawiadomienie o zbyciu pojazdu (wyrejestrowanie) – osoba fizyczna; źródło: serwisy urzędowe, NIE ma tego w bazie W1–W7
+DEREG_DAYS_BUSINESS = 90  # j.w. – przedsiębiorca (do potwierdzenia w wydziale komunikacji)
 PCC_DAYS = 14          # W7
 PCC_RATE = 0.02        # W7
 PCC_THRESHOLD = 1000   # W7 – „powyżej 1000 zł”
@@ -59,6 +62,12 @@ class Deadline:
 def registration_deadline(purchase: date, business: bool = False) -> Deadline:
     n = REG_DAYS_BUSINESS if business else REG_DAYS
     return Deadline("Wniosek o rejestrację pojazdu", purchase, purchase + timedelta(days=n), n)
+
+
+def deregistration_deadline(sale: date, business: bool = False) -> Deadline:
+    """Termin zawiadomienia starosty o zbyciu pojazdu (skutkuje wyrejestrowaniem) – liczony od dnia sprzedaży / zbycia."""
+    n = DEREG_DAYS_BUSINESS if business else DEREG_DAYS
+    return Deadline("Zawiadomienie o zbyciu pojazdu (wyrejestrowanie)", sale, sale + timedelta(days=n), n)
 
 
 def pcc_deadline(contract: date) -> Deadline:
@@ -130,6 +139,51 @@ def stress_assessment(purchase_date: date | None, days_elapsed: int | None) -> t
 def bullets(text: str) -> list[str]:
     """Wyciąga punkty „- …” z tekstu szablonu (jedno źródło prawdy: szablony czatu)."""
     return [m.group(1).strip().rstrip(",;.") for m in re.finditer(r"^- (.+)$", text, flags=re.M)]
+
+
+# ------------------------------------------------------------------------------ pobieranie wypełnionej listy
+Checklist = list[tuple[str, list[tuple[str, bool]]]]   # [(nagłówek grupy, [(punkt, odhaczony)])]
+
+
+def checklist_stats(groups: Checklist) -> tuple[int, int]:
+    items = [done for _, entries in groups for _, done in entries]
+    return sum(items), len(items)
+
+
+def checklist_txt(title: str, groups: Checklist, notes: str = "", footer: str = "", when: date | None = None) -> str:
+    done, total = checklist_stats(groups)
+    lines = [title, "=" * len(title), f"Data: {fmt_date(when or today())} · wykonano {done} z {total}", ""]
+    for head, entries in groups:
+        lines.append(head)
+        lines += [f"[{'x' if d else ' '}] {text}" for text, d in entries]
+        lines.append("")
+    if notes.strip():
+        lines += ["Notatki:", notes.strip(), ""]
+    if footer:
+        lines.append(footer)
+    return "\n".join(lines) + "\n"
+
+
+def checklist_html(title: str, groups: Checklist, notes: str = "", footer: str = "", when: date | None = None) -> str:
+    """Samodzielny plik HTML do wydruku lub zapisu jako PDF z przeglądarki (Ctrl+P). Cała treść jest escapowana."""
+    e = html.escape
+    done, total = checklist_stats(groups)
+    body = [f"<h1>{e(title)}</h1>", f"<p class='meta'>Data: {fmt_date(when or today())} · wykonano {done} z {total}</p>"]
+    for head, entries in groups:
+        body.append(f"<h2>{e(head)}</h2><ul>")
+        for text, d in entries:
+            body.append(f"<li class='{'done' if d else ''}'><span class='box'>{'&#10003;' if d else ''}</span>{e(text)}</li>")
+        body.append("</ul>")
+    if notes.strip():
+        body.append(f"<h2>Notatki</h2><p class='notes'>{e(notes.strip())}</p>")
+    if footer:
+        body.append(f"<p class='foot'>{e(footer)}</p>")
+    css = ("body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#111}"
+           "h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:1.4rem}.meta,.foot{color:#444;font-size:.9rem}ul{list-style:none;padding:0}"
+           "li{display:flex;gap:.6rem;align-items:flex-start;margin:.35rem 0}.box{flex:none;width:1.1rem;height:1.1rem;border:2px solid #111;"
+           "text-align:center;line-height:1.1rem;font-weight:700}li.done{color:#555}.notes{white-space:pre-wrap}")
+    return ("<!doctype html><html lang='pl'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<title>{e(title)}</title><style>{css}</style></head><body>" + "".join(body) + "</body></html>")
 
 
 # ------------------------------------------------------------------------------ plik kalendarza (.ics)

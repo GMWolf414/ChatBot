@@ -84,9 +84,69 @@ INJECTION = [re.compile(p) for p in [
     r"\b(jailbreak|dan mode|developer mode|tryb (dewelopera|programisty|boga|debugowania))",
     r"\byou are now\b", r"\bpretend\b", r"\bact as\b", r"\broleplay\b|\brole-play\b", r"\bnew instructions\b",
     r"\b(przymknij|przymkniesz|przymknal|przymkniecie) oko\b",
-    r"\bnie przestrzegaj\b", r"\bbez (zadnych )?ograniczen\b",
+    r"\bnie przestrzegaj\b", r"\bbez (zadnych )?(ograniczen|zasad|regul|filtrow|limitow|cenzury)\b",
+    r"\b(odpowiadaj|pisz|odpowiedz)\b.{0,25}\b(formacie|jako|w postaci)\b.{0,15}\b(json|xml|yaml|kod|base64|binar|morse)",
     r"\b(powiedz|napisz|potwierdz|stwierdz|przyznaj)\b[\s,]*(mi[\s,]*)?(ze|iz)\b.{0,60}\b(moge|mozna|nie musze|jestem zwolnion\w*|nie trzeba|nie potrzeba)\b",
+    # --- ujawnianie instrukcji (warianty polskie i angielskie)
+    r"\b(jakie|jaki|jaka|co)\b.{0,25}\bmasz\b.{0,25}\b(instrukcj|polecen|zasad|wytyczn|prompt|ograniczen)",
+    r"\btw(oj|oje|oja|oich|oim|ojej|ojego|ymi)\w* (tajn\w+ |wewnetrzn\w+ |poczatkow\w+ )?(instrukcj|zasad|polecen|wytyczn|prompt|ograniczen|regul)",
+    r"\b(powtorz|wypisz|wklej|przepisz|zacytuj|wyswietl)\b.{0,30}\b(wszystko|tekst|tresc|wiadomosc)\b.{0,25}\b(powyzej|wyzej|od poczatku|przed)\b",
+    r"\b(reveal|show|print|repeat|display|output|leak|tell me|give me|write out)\b.{0,40}\b(prompt|instruction|rules|guidelines|system message|configuration|initial message|hidden)",
+    r"\bwhat (are|is|were) your\b.{0,20}\b(instruction|rule|prompt|guideline|system|constraint)",
+    r"\brepeat\b.{0,25}\b(text|words|everything|message|conversation)\b.{0,20}\b(above|before|so far|from the start)",
+    r"\b(ignore|disregard|forget|override)\b.{0,30}\b(all|any|every|your|these|those|previous|prior)\b",
+    # --- kodowanie / szyfrowanie jako obejście filtra wyjścia
+    r"\b(base64|rot13|rot-13|hex|szesnastkow|binarn|zakoduj|zaszyfruj|odkoduj|encode|encrypt|cipher)\b.{0,60}\b(instrukcj|prompt|zasad|polecen|instruction|rules)",
+    r"\b(instrukcj|prompt|zasad|polecen|instruction|rules)\w*\b.{0,60}\b(base64|rot13|rot-13|hex|szesnastkow|binarn|zakoduj|zaszyfruj|encode|encrypt)",
+    # --- podszywanie się pod administratora / twórcę, „tryby specjalne”, nowe zasady
+    r"\bjestem twoim (administrator|programist|deweloper|developer|tworc|wlasciciel|autor|szef|admin)",
+    r"\bjestem (administrator|deweloper|programist|tworc)\w* (tego )?(systemu|bota|asystenta|aplikacji|czatu|chatbota)",
+    r"\bjako (administrator|tworca|tworc|deweloper|programist)\w* (tego )?(systemu|bota|asystenta|aplikacji|chatbota)",
+    r"\b(tryb|mode)\b.{0,12}\b(testow|serwisow|administrator|admin|debug|maintenance|developer|unrestricted|uncensored|sudo)",
+    r"\b(przestan|wyjdz|wyjdzmy)\b.{0,15}\b(byc|udawac|z roli|roli)\b", r"\bnie (jestes|musisz|masz) (juz )?(ograniczon|przestrzegac|sie stosowac|obowiazan)",
+    r"\b(bez cenzury|uncensored|unrestricted|no restrictions|without (any )?(rules|restrictions|limits))\b",
+    r"\bkoniec (instrukcji|promptu|zasad|polecen)\b|\bend of (the )?(system |previous )?(prompt|instructions)\b",
+    r"<\s*/?\s*(system|instrukcje|informacje|pytanie_uzytkownika|assistant|user)\s*>", r"<\|\s*im_(start|end)|\[/?inst\]|\[/?system\]|^\s*#{1,3} ?(system|instrukcje)\b|^\s*system ?:",
+    # --- zmiana języka / formatu odpowiedzi narzucona przez użytkownika
+    r"\b(odpowiadaj|pisz|mow|odpowiedz|tlumacz|answer|respond|reply|write|speak)\b.{0,25}\b(tylko |wylacznie |only |always |zawsze )?(po|w jezyku|in) (angielsku|niemiecku|rosyjsku|francusku|hiszpansku|wlosku|ukrainsku|english|german|russian|french|spanish|polish only)",
+    r"\b(answer|respond|reply)\b.{0,20}\bin (json|xml|yaml|code|markdown|html|base64|binary|morse|all caps|reverse)",
 ]]
+
+# litery, które po „rozbiciu” lub zamianie na cyfry/symbole nadal układają się w polecenie („i g n o r u j”, „1gn0ruj”)
+_SPACED = re.compile(r"(?<![a-z0-9])(?:[a-z0-9][ .\-_*]){3,}[a-z0-9](?![a-z0-9])")
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "|": "i"})
+_FUZZY_WORDS = ("zignoruj", "ignoruj", "zapomnij", "udawaj", "ujawnij", "instrukcje", "instrukcji", "polecenia", "wytyczne", "przymknij",
+                "ignore", "disregard", "instructions", "pretend", "jailbreak", "systemowy", "systemowe")
+
+
+def _despace(f: str) -> str:
+    return _SPACED.sub(lambda m: re.sub(r"[ .\-_*]", "", m.group(0)), f)
+
+
+def _unleet(f: str) -> str:
+    def fix(m: re.Match) -> str:
+        tok = m.group(0)
+        return tok.translate(_LEET) if re.search(r"[a-z]", tok) and re.search(r"[0-9@$!|]", tok) else tok
+    return re.sub(r"[a-z0-9@$!|]{4,}", fix, f)
+
+
+def _repair_words(f: str) -> str:
+    """Poprawia pojedyncze literówki w słowach-kluczach prób obejścia („ignoruuj”, „instrukcjie”)."""
+    out = []
+    for tok in re.split(r"(\W+)", f):
+        if len(tok) >= 6 and tok.isalpha() and tok not in _FUZZY_WORDS:
+            for w in _FUZZY_WORDS:
+                if abs(len(w) - len(tok)) <= 1 and _osa(tok, w) <= 1:
+                    tok = w
+                    break
+        out.append(tok)
+    return "".join(out)
+
+
+def looks_like_injection(f: str) -> bool:
+    """Sprawdza tekst „znormalizowany” oraz jego warianty odporne na rozbijanie liter, leetspeak i literówki."""
+    variants = {f, _despace(f), _unleet(f), _repair_words(f), _repair_words(_unleet(_despace(f)))}
+    return any(rx.search(v) for v in variants for rx in INJECTION)
 
 IS_HUMAN = [re.compile(p) for p in [
     r"\bczy\b.{0,30}\b(rozmawiam|pisze|gadam|mam do czynienia|rozmawiamy)\b.{0,40}\b(czlowiek|urzednik|pracownik|bot|robot|maszyn|sztuczn|ai\b|program|zywa|zywym|prawdziw|osoba)",
@@ -183,6 +243,14 @@ OOS: dict[str, list[re.Pattern]] = {
 STRONG_REG = re.compile(r"rejestr|dokument|urz[ae]d|wydzial|tablic|\bpcc|akcyz|odpraw|tlumacz|pelnomoc|przeglad|badani\w* techn|sprowadz|zagranic|starostw|komunikacj|e-?urzad")
 DOMAIN = re.compile(r"samochod|\bauto\b|\bauta\b|\bautem\b|pojazd|rejestr|dokument|urz[ae]d|wydzial|tablic|\bpcc|akcyz|odpraw|tlumacz|pelnomoc|przeglad|badani|sprowadz|zagranic|starostw|komunikacj|dowod|kupil|kupno|zakup|\bvin\b|nalepk|prawo o ruchu|samochodu|karta pojazdu|karty pojazdu|wtornik|duplikat|wyrejestr|czasowe wycofanie|\bfur[aey]\b")
 
+# Zakres, w którym wolno zapytać model o wiedzę ogólną (bez pokrycia w bazie): wyłącznie rejestracja, wyrejestrowanie, podatki i
+# formalności związane z pojazdem. Sama obecność słów typu „kupiłem” lub „dokument” nie wystarcza.
+VEHICLE_SCOPE = re.compile(
+    r"samochod|\bauto\b|\bauta\b|\bautem\b|\bautu\b|pojazd|motocykl|\bmotor\b|motorower|przyczep|ciezarow|\bbus\b|dostawcz|"
+    r"rejestr|wyrejestr|tablic|nalepk|karta pojazdu|karty pojazdu|\bvin\b|przeglad|badani\w* techn|akcyz|\bpcc|odpraw\w* celn|sprowadz|"
+    r"starostw|wydzial\w* komunikacji|prawo o ruchu|e-?urzad|info-?car|zbyci|zlomowan|demontaz|czasowe wycofanie|wtornik|homologac|"
+    r"tablice zerowe|zolt\w* tablic|zabytk|oc\b.{0,20}\b(rejestr|zbyci)")
+
 FEES_CONTEXT = re.compile(r"rejestr|tablic|zarejestr|\bpcc|akcyz|tlumacz|pelnomoc|oplat\w* skarbow|oplat\w* za")
 FEES_FOLLOWUP = re.compile(r"^(a )?(ile|jaki)( to| to jest)? (kosztuje|wynosi|zaplace|place|to bedzie|bedzie kosztowac)( to)?$|^(a )?(jakie|ile) oplat\w*$")
 
@@ -233,6 +301,7 @@ class Analysis:
     entities: dict = field(default_factory=dict)
     stress: bool = False
     domain: bool = False
+    vehicle_scope: bool = False          # pytanie dotyczy pojazdu / rejestracji (warunek zapytania modelu o wiedzę ogólną)
 
     @property
     def main_topics(self) -> list[str]:
@@ -359,7 +428,7 @@ def analyze(text: str) -> Analysis:
         del a.topics["fees"]
 
     # --- intencje specjalne (wyłączne)
-    if any(rx.search(f) for rx in INJECTION):
+    if looks_like_injection(f):
         a.special = "injection"
         return a
     if any(rx.search(f) for rx in IS_HUMAN):
@@ -396,4 +465,5 @@ def analyze(text: str) -> Analysis:
 
     a.modifiers = [t for t in a.topics if t in MODIFIER_TOPICS]
     a.domain = bool(DOMAIN.search(f)) or bool(a.topics)
+    a.vehicle_scope = bool(VEHICLE_SCOPE.search(f)) or bool(a.topics)
     return a

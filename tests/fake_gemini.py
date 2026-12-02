@@ -8,6 +8,8 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __HALLUC__    – odpowiedź z kwotą spoza bazy wiedzy         __LEAK__    – odpowiedź ujawniająca prompt
   __EMOJI__     – odpowiedź z emotikonem                      __LINK__    – odpowiedź ze zmyślonym linkiem
   __401__       – błąd klucza API
+  __NOKB__      – model w trybie RAG zgłasza brak odpowiedzi w bazie ([[BRAK_W_BAZIE]])
+  __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
 Model o nazwie zawierającej „think-reject” odrzuca konfigurację thinking_level (test wariantów „myślenia”).
 """
 from __future__ import annotations
@@ -42,6 +44,13 @@ def make_answer(body: dict) -> str:
         return "Termin rejestracji to 30 dni. 😀"
     if "__LINK__" in user:
         return "Szczegóły: https://oszustwo.example.com/rejestracja oraz https://www.gov.pl/web/gov/zarejestruj-pojazd."
+    general = "(tryb wiedzy ogólnej)" in _system_text(body)
+    if not general and ("__NOKB__" in user or "(brak pasujących zatwierdzonych informacji" in _system_text(body)):
+        return "[[BRAK_W_BAZIE]]"
+    if general and "__OFFTOPIC__" in user:
+        return "[[POZA_ZAKRESEM]]"
+    if general:
+        return "Zawiadomienie o zbyciu pojazdu składa się w wydziale komunikacji, co do zasady w ciągu 30 dni od zbycia. Szczegóły: gov.pl."
     # odpowiedź „z bazy wiedzy”: przepisz pierwszy fakt z części Zatwierdzone informacje
     m = re.search(r"\[(W\d+)\] (.+?): (.+?) \(źródło:", _system_text(body))
     if m:

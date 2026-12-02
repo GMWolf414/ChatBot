@@ -97,6 +97,10 @@ SETTINGS: list[SettingSpec] = [
                 "hybrid = szablony dla znanych intencji + RAG z modelem dla reszty (ADR-001); "
                 "llm = zawsze RAG z modelem; templates = tylko szablony (bez kosztów API).",
                 "select", ("hybrid", "llm", "templates"), group="Tryb działania"),
+    SettingSpec("general_llm_fallback", True, "Wiedza ogólna Gemini przy braku odpowiedzi w bazie",
+                "Gdy w zatwierdzonej bazie nie ma odpowiedzi, a pytanie dotyczy rejestracji/formalności pojazdu, asystent pyta Gemini "
+                "i oznacza odpowiedź jako spoza bazy wiedzy (bez kwot i stawek). Pytania spoza tematu dostają komunikat „brak informacji”. "
+                "Wyłącz, aby odpowiadać wyłącznie z bazy.", "bool", group="Tryb działania"),
     SettingSpec("prompt_mode", "A", "Wersja promptu systemowego",
                 "A / B albo AB = losowo przydzielana wersja na rozmowę (test A/B, wyniki w zakładce Prompty).",
                 "select", ("A", "B", "AB"), group="Tryb działania"),
