@@ -25,6 +25,17 @@ W pliku `.env` wpisz:
 
 Plik `.env` jest w `.gitignore` — **nie trafi do repozytorium**. W repozytorium jest tylko `.env.example` (bez sekretów).
 
+**Sekrety Streamlit zamiast `.env`:** aplikacja czyta te same nazwy także ze `st.secrets` — na Streamlit Community Cloud wpisz je w
+*App → Settings → Secrets*, lokalnie w `.streamlit/secrets.toml` (też w `.gitignore`):
+
+```toml
+GEMINI_API_KEY = "twój_klucz"
+ADMIN_PASSWORD_HASH = "…"
+```
+
+Zmienna środowiskowa / `.env` ma pierwszeństwo przed sekretami. Klucz może leżeć też w sekcji (np. `[gemini]` → `api_key`) albo pod nazwą
+`GOOGLE_API_KEY`. Skąd pochodzi klucz, zobaczysz w panelu: **Ustawienia → Połączenie z Gemini** (sama wartość nigdy nie jest pokazywana).
+
 **2. Zainstaluj zależności i uruchom**
 
 ```bash
@@ -70,7 +81,7 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 | `CONTACT_EMAIL`, `CONTACT_PHONE` | kontakt do pracownika (da się też zmienić w panelu) |
 | `CHATBOT_DATA_DIR` | katalog bazy SQLite (domyślnie `./data`) |
 
-Na Streamlit Community Cloud te same nazwy ustaw w **Secrets** (aplikacja czyta je ze `st.secrets`). Uwaga: tam system plików jest
+Na Streamlit Community Cloud te same nazwy ustaw w **Secrets** (aplikacja czyta je ze `st.secrets`; kolejność: zmienna środowiskowa → sekrety). Uwaga: tam system plików jest
 nietrwały — rozmowy i zmiany z panelu zniknęłyby po restarcie; do produkcji użyj hostingu z trwałym wolumenem na `data/`.
 
 ---

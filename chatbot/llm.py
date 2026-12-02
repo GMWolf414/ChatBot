@@ -1,6 +1,6 @@
 """Klient Gemini (SDK `google-genai`): strumieniowanie odpowiedzi, limit czasu, model zapasowy, embeddingi.
 
-Klucz API pochodzi wyłącznie z .env / zmiennych środowiskowych (patrz config.gemini_api_key).
+Klucz API pochodzi wyłącznie z .env / zmiennych środowiskowych albo ze st.secrets (patrz config.gemini_api_key).
 
 Wymagania pozafunkcjonalne realizowane tutaj:
   * pierwsze słowa odpowiedzi widoczne szybko → odpowiedź jest strumieniowana (generate_content_stream),
@@ -239,7 +239,7 @@ _lock = threading.Lock()
 
 
 def get_client() -> GeminiClient | None:
-    """Zwraca klienta Gemini albo None, gdy w .env nie ustawiono klucza API."""
+    """Zwraca klienta Gemini albo None, gdy nie ustawiono klucza API (ani w .env, ani w sekretach Streamlit)."""
     key = gemini_api_key()
     if not key:
         return None
