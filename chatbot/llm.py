@@ -98,6 +98,41 @@ def _http_error(resp) -> LLMError:
     return _classify(resp.status_code, msg)
 
 
+class _ThinkFilter:
+    """Wycina z treści odpowiedzi bloki rozumowania `<think>…</think>` (część modeli, np. Nemotron u niektórych dostawców, wpisuje je do `content`).
+    Działa na strumieniu: niepełny znacznik na końcu fragmentu jest wstrzymywany do następnego."""
+
+    OPEN, CLOSE = "<think>", "</think>"
+
+    def __init__(self):
+        self.inside = False
+        self.buf = ""
+
+    def feed(self, chunk: str) -> str:
+        self.buf += chunk
+        out = ""
+        while self.buf:
+            tag = self.CLOSE if self.inside else self.OPEN
+            i = self.buf.find(tag)
+            if i >= 0:
+                if not self.inside:
+                    out += self.buf[:i]
+                self.buf = self.buf[i + len(tag):]
+                self.inside = not self.inside
+                continue
+            keep = next((k for k in range(min(len(tag) - 1, len(self.buf)), 0, -1) if tag.startswith(self.buf[-k:])), 0)   # możliwy początek znacznika
+            if not self.inside:
+                out += self.buf[:len(self.buf) - keep]
+            self.buf = self.buf[len(self.buf) - keep:]
+            break
+        return out
+
+    def flush(self) -> str:
+        out = "" if self.inside else self.buf
+        self.buf = ""
+        return out
+
+
 class OpenRouterClient:
     def __init__(self, api_key: str, base_url: str = ""):
         self.api_key = api_key
@@ -203,6 +238,7 @@ class OpenRouterClient:
 
         threading.Thread(target=worker, daemon=True).start()
         got_text = False
+        think = _ThinkFilter()
         try:
             while True:
                 limit = (first_deadline if not got_text else deadline) - time.time()
@@ -231,10 +267,14 @@ class OpenRouterClient:
                     if ch.get("finish_reason"):
                         info.finish_reason = str(ch["finish_reason"])
                     delta = ch.get("delta") or {}
-                    text = delta.get("content")
+                    text = think.feed(delta.get("content") or "")
                     if text:
                         got_text = True
                         yield text
+            tail = think.flush()
+            if tail:
+                got_text = True
+                yield tail
             if not got_text:
                 fr = info.finish_reason
                 if fr == "content_filter":

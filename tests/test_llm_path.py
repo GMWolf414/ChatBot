@@ -211,3 +211,16 @@ def test_embeddings_use_openrouter_endpoint(llm_pipeline, fake_llm):
     assert len(vecs) == 2 and len(vecs[0]) == 64
     r = fake_llm.requests[-1]
     assert r["path"] == "/api/v1/embeddings" and r["body"]["input"] == ["tablice rejestracyjne", "akcyza"]
+
+
+def test_think_blocks_in_content_are_removed_even_when_split_across_chunks(llm_pipeline):
+    rep, events, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __THINK__")
+    shown = "".join(e[1] for e in events if e[0] == "chunk")
+    assert rep.route == "llm" and "think" not in rep.text.lower() and "Użytkownik pyta" not in rep.text and "30 dni" in rep.text
+    assert "Użytkownik pyta" not in shown and "<think" not in shown
+
+
+def test_stray_sentinel_at_the_end_does_not_discard_a_good_answer(llm_pipeline):
+    rep, events, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __STRAY__")
+    assert rep.route == "llm" and "30 dni" in rep.text and "[[" not in rep.text
+    assert not [e for e in events if e[0] == "chunk" and "[[" in str(e[1])] or any(e[0] == "replace" for e in events)
