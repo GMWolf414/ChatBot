@@ -4,7 +4,7 @@ Mówi protokołem REST Gemini (streamGenerateContent z alt=sse, generateContent,
 więc prawdziwe SDK `google-genai` przechodzi całą ścieżkę: serializacja → HTTP → strumień SSE → parsowanie.
 
 Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
-  __TIMEOUT__   – odpowiedź po 20 s (test limitu czasu)      __503__     – błąd 503 (test modelu zapasowego)
+  __TIMEOUT__   – odpowiedź po 20 s (test limitu czasu)      __503__     – błąd 503 (test modelu zapasowego; „lite” i „fallback” działają)  __503ALL__ – 503 na każdym modelu
   __HALLUC__    – odpowiedź z kwotą spoza bazy wiedzy         __LEAK__    – odpowiedź ujawniająca prompt
   __EMOJI__     – odpowiedź z emotikonem                      __LINK__    – odpowiedź ze zmyślonym linkiem
   __401__       – błąd klucza API
@@ -107,7 +107,9 @@ class _Handler(BaseHTTPRequestHandler):
         if action in ("streamGenerateContent", "generateContent"):
             if "__401__" in user:
                 return self._err(400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.")
-            if "__503__" in user and "fallback" not in model:
+            if "__503ALL__" in user:
+                return self._err(503, "UNAVAILABLE", "This model is currently experiencing high demand. Please try again later.")
+            if "__503__" in user and "fallback" not in model and "flash-lite" not in model:
                 return self._err(503, "UNAVAILABLE", "The model is overloaded. Please try again later.")
             if "think-reject" in model and ("thinkingConfig" in (body.get("generationConfig") or {})):
                 return self._err(400, "INVALID_ARGUMENT", "Unable to submit request because thinking_level is not supported by this model.")

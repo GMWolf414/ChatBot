@@ -55,7 +55,7 @@ def test_output_guard_strips_emoji_and_foreign_links(llm_pipeline):
 
 
 def test_fallback_message_on_api_errors(llm_pipeline):
-    for marker, kind in (("__401__", "auth"), ("__503__", "server")):
+    for marker, kind in (("__401__", "auth"), ("__503ALL__", "server")):
         rep, _, _ = ask(llm_pipeline, f"Termin rejestracji {marker}")
         assert rep.route == "fallback" and f"llm:{kind}" in rep.flags
         assert "gov.pl" in rep.text and "rejestracja.pomoc@urzad.example.pl" in rep.text     # NFR: gov.pl + kontakt
@@ -149,3 +149,23 @@ def test_unknown_model_without_any_alternative_gives_fallback_message(llm_pipeli
     monkeypatch.setattr(type(get_client()), "discover_model", lambda self, timeout_s=8: "")
     rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta?")
     assert rep.route == "fallback" and "llm:bad_request" in rep.flags
+
+
+def test_overloaded_model_switches_to_lite_model_automatically(llm_pipeline, storage, fake_gemini):
+    """503 „high demand” na modelu głównym, brak skonfigurowanego zapasowego → aplikacja bierze dostępny wariant lite."""
+    assert not storage.get_settings().get("fallback_model")
+    rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __503__")
+    assert rep.route == "llm" and rep.model == "gemini-2.5-flash-lite"
+    ok, _, detail = get_client().ping("gemini-flash-latest")
+    assert ok
+
+
+def test_overload_everywhere_still_gives_fallback_message(llm_pipeline):
+    rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __503ALL__")
+    assert rep.route == "fallback" and "llm:server" in rep.flags
+
+
+def test_configured_fallback_model_is_preferred_over_discovery(llm_pipeline, storage, fake_gemini):
+    storage.set_setting("fallback_model", "fallback-model")
+    rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __503__")
+    assert rep.model == "fallback-model" and not [r for r in fake_gemini.requests if r["path"].endswith("/models") or "/models?" in r["path"]]
