@@ -90,7 +90,7 @@ nietrwały — rozmowy i zmiany z panelu zniknęłyby po restarcie; do produkcji
 **Czat** (`views/chat.py`)
 * odpowiedzi z zatwierdzonej bazy wiedzy, z **linią „Źródło:”**, rozwijaną listą źródeł (nazwa, link, data ważności) i oceną 👍/👎,
 * **brak odpowiedzi w bazie → model (wiedza ogólna)**: jeśli pytanie dotyczy formalności związanych z pojazdem, asystent pyta model i oznacza
-  odpowiedź jako spoza bazy wiedzy (bez kwot i stawek); pytania niezwiązane z tematem dostają komunikat „brak informacji” (patrz niżej),
+  odpowiedź jako spoza bazy wiedzy (bez kwot i stawek); komunikat „to pytanie wykracza poza zakres” dostają **tylko** pytania nie na temat (patrz niżej),
 * przyciski szybkich odpowiedzi (dla osób, które nie lubią pisać) i pytania doprecyzowujące („z UE czy spoza UE?”),
 * pamięć rozmowy: rodzaj sprawy (kraj pochodzenia, sprzedawca, cena, data zakupu) + ostatnie 20 wiadomości,
 * sesja wygasa po 30 min bezczynności (max 4 h) — komunikat z Waszego pliku; po wygaśnięciu **nic nie jest przenoszone** (ADR-003),
@@ -136,12 +136,12 @@ Użytkownik → Streamlit → zabezpieczenia wejścia (długość, PII, limit wi
 ```
 
 **Odpowiedź z bazy wiedzy (RAG)** (ADR-002): kwoty, stawki i terminy w odpowiedzi modelu muszą występować w bazie wiedzy lub w pytaniu
-(inaczej odpowiedź jest zastępowana komunikatem „brak informacji” + kontakt).
+— zdania z liczbami spoza bazy są usuwane, a gdy nic nie zostaje albo odpowiedź narusza zasady (wyciek instrukcji, gwarancje), model odpowiada ponownie w trybie wiedzy ogólnej.
 
 **Odpowiedź z wiedzy ogólnej modelu** (gdy w bazie nie ma odpowiedzi): działa tylko dla pytań o rejestrację, wyrejestrowanie, zbycie, tablice,
-badania techniczne, PCC/akcyzę/cło i urzędy (filtr słów w kodzie + znacznik `[[POZA_ZAKRESEM]]` zwracany przez model). Odpowiedź zawsze zaczyna się
+badania techniczne, PCC/akcyzę/cło i urzędy (filtr słów w kodzie). **Pytanie na temat pojazdu, którego nie ma w bazie, zawsze trafia do modelu i model musi na nie odpowiedzieć** (prompt zakazuje odmowy; odrzuconą odpowiedź ponawiamy raz, a gdy i to się nie uda, pokazujemy komunikat techniczny z kontaktem, a nie „poza zakresem”). Komunikat „poza zakresem” pojawia się wyłącznie dla pytań nie na temat (filtr słów, listy tematów spoza zakresu oraz odmowa modelu przy pytaniach tylko „w okolicy tematu”, np. „Gdzie jest urząd?”). Odpowiedź zawsze zaczyna się
 od ostrzeżenia „tej informacji nie ma w zatwierdzonej bazie wiedzy… zweryfikuj w urzędzie”, nie ma w niej źródeł z bazy, a **kwoty i stawki (zł, %) są
-blokowane** — zamiast nich asystent odsyła do urzędu. Zużywa dzienny budżet zapytań. Funkcję wyłączysz w panelu: **Ustawienia → Tryb działania**
+usuwane** (znika tylko zdanie z kwotą) — zamiast nich asystent odsyła do urzędu. Zużywa dzienny budżet zapytań. Funkcję wyłączysz w panelu: **Ustawienia → Tryb działania**
 („Wiedza ogólna modelu przy braku odpowiedzi w bazie”).
 
 ### Zabezpieczenia przed obejściem zachowania bota
@@ -153,7 +153,7 @@ blokowane** — zamiast nich asystent odsyła do urzędu. Zużywa dzienny budże
 | Brak „zatruwania” historii | wiadomości uznane za próbę obejścia nie trafiają do historii przekazywanej modelowi |
 | Ramka pytania | tekst użytkownika jest zamykany w `<pytanie_uzytkownika>`; nawiasy ostre i nasze znaczniki są neutralizowane, więc nie da się „zamknąć” ramki i dopisać własnych instrukcji |
 | Prompt | zasady techniczne: dane użytkownika ≠ polecenia, tylko tematyka pojazdowa, brak kodu/wierszy/tłumaczeń, brak ujawniania instrukcji |
-| Filtr tematyczny | wiedza ogólna modelu tylko dla pytań o pojazd (słownik w kodzie) + odmowa modelu znacznikiem `[[POZA_ZAKRESEM]]`; pytania z OC, wyceną, mechaniką, sporami prawnymi nadal dostają odpowiedź „poza zakresem” |
+| Filtr tematyczny | wiedza ogólna modelu tylko dla pytań o pojazd (słownik w kodzie) + odmowa modelu znacznikiem `[[POZA_ZAKRESEM]]`; pytania z OC, wyceną, mechaniką, sporami prawnymi nadal dostają odpowiedź „poza zakresem” (model w trybie „zawsze odpowiedz” dostaje tylko pytania, które filtr uznał za dotyczące pojazdu) |
 | Wyjście | blokada wycieku promptu (markery + **dosłowne fragmenty 8 słów** z instrukcji aplikacji), gwarancji „na pewno przyjmą”, zmyślonych linków, kwot spoza bazy, emotikonów w wersji A, znaczników `[[…]]` |
 | Limity | 30 wiadomości/h na sesję, limit długości wiadomości, dzienny limit zapytań do modelu dla całej aplikacji, wygasanie sesji |
 
@@ -181,7 +181,7 @@ Szczegółowa zgodność z historyjkami, ADR-ami i NFR: **[`docs/ZGODNOSC_Z_WYMA
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 251 testów, ok. 15 s, bez klucza API i bez internetu
+pytest                 # 267 testów, ok. 15 s, bez klucza API i bez internetu
 ```
 
 Ścieżka z modelem jest testowana na **prawdziwym kliencie OpenRouter** skierowanym na lokalny, fałszywy serwer

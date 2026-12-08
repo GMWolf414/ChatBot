@@ -125,10 +125,11 @@ class OutputCheck:
     issues: list[str] = field(default_factory=list)
 
 
-def _drop_sentences_with(text: str, allowed: set[str]) -> str:
-    """Usuwa zdania zawierające kwotę/stawkę (zł, %) niewystępującą w `allowed`; zachowuje podział na linie (listy, akapity)."""
+def _drop_sentences_with(text: str, allowed: set[str], money_only: bool = True) -> str:
+    """Usuwa zdania zawierające kwotę/stawkę (zł, %; bez `money_only` także dni) niewystępującą w `allowed`; zachowuje podział na linie."""
     def bad(sentence: str) -> bool:
-        return any(_MONEY_UNIT.fullmatch(m.group(2)) and _norm_num(m.group(1)) not in allowed for m in _NUM_UNIT.finditer(sentence))
+        return any((not money_only or _MONEY_UNIT.fullmatch(m.group(2))) and _norm_num(m.group(1)) not in allowed
+                   for m in _NUM_UNIT.finditer(sentence))
 
     lines = []
     for line in text.split("\n"):
@@ -162,9 +163,9 @@ def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: 
                 continue
             if _norm_num(m.group(1)) not in allowed:
                 bad.append(m.group(0).strip())
-        if bad and numbers == "money_redact":
-            # wiedza ogólna: zamiast wyrzucać całą odpowiedź, usuwamy tylko zdania z kwotami/stawkami spoza pytania (reszta jest użyteczna)
-            out = _drop_sentences_with(out, allowed)
+        if bad and numbers in ("money_redact", "all_redact"):
+            # zamiast wyrzucać całą odpowiedź, usuwamy tylko zdania z liczbami spoza bazy/pytania (reszta jest użyteczna)
+            out = _drop_sentences_with(out, allowed, money_only=numbers == "money_redact")
             issues.append(f"usunięto zdania z kwotami spoza bazy wiedzy: {', '.join(sorted(set(bad)))}")
             if not out.strip():
                 return OutputCheck(False, "", issues)

@@ -27,7 +27,8 @@ from .intents import Analysis, analyze, resolve_topics
 from .knowledge import Fact, Hit, KnowledgeBase
 from .llm import LLMError, StreamInfo, get_client
 from .nlp import fold, tokens
-from .prompts import NO_ANSWER, OFF_TOPIC, build_general_prompt, build_system_prompt, history_to_contents, secret_texts
+from .prompts import (NO_ANSWER, OFF_TOPIC, RETRY_NUDGE, build_general_prompt, build_system_prompt, history_to_contents,
+                      secret_texts)
 from .storage import Storage
 from .templates import Rendered, TemplateEngine
 
@@ -69,12 +70,16 @@ NON_ANSWER = re.compile(
 
 class _SentinelGate:
     """Wstrzymuje początek strumienia, dopóki nie wiadomo, czy model zgłasza brak odpowiedzi – znacznikiem [[…]] albo zwykłym zdaniem
-    typu „Nie mam tej informacji”. Wtedy nic nie trafia do użytkownika, a pipeline przechodzi do wiedzy ogólnej / komunikatu „brak informacji”."""
+    typu „Nie mam tej informacji”. Wtedy nic nie trafia do użytkownika, a pipeline przechodzi dalej (wiedza ogólna / komunikat).
+
+    `strip`: znaczniki, które w ogóle nie mają prawa trafić do użytkownika (np. w trybie „pytanie na temat – zawsze odpowiadaj”):
+    nie oznaczają odmowy, są tylko wycinane z tekstu."""
 
     HOLD_CHARS = 110     # tyle znaków początku odpowiedzi wstrzymujemy, żeby ocenić, czy model w ogóle odpowiada
 
-    def __init__(self, *sentinels: str, detect_text: bool = True):
+    def __init__(self, *sentinels: str, detect_text: bool = True, strip: tuple[str, ...] = ()):
         self.sentinels = sentinels
+        self.strip = tuple(strip)
         self.detect_text = detect_text
         self.acc = ""
         self.started = False
@@ -82,6 +87,11 @@ class _SentinelGate:
 
     def _non_answer(self, text: str) -> bool:
         return self.detect_text and bool(NON_ANSWER.search(fold(text)[:95]))
+
+    def _clean(self, text: str) -> str:
+        for tok in (*self.sentinels, *self.strip):
+            text = text.replace(tok, "")
+        return re.sub(r"[ \t]+\n", "\n", text) if text != self.acc else text
 
     def feed(self, chunk: str) -> str:
         self.acc += chunk
@@ -94,15 +104,17 @@ class _SentinelGate:
             if head.startswith(sent):
                 self.hit = sent
                 return ""
-        if any(sent.startswith(head) for sent in self.sentinels):
+        if any(sent.startswith(head) for sent in (*self.sentinels, *self.strip)):
             return ""                       # jeszcze nie wiadomo
         if self._non_answer(head):
             self.hit = NO_ANSWER
             return ""
+        if self.strip and not self._clean(head).strip():
+            return ""                       # na razie tylko znaczniki do wycięcia
         if self.detect_text and len(head) < self.HOLD_CHARS:
             return ""                       # zbieramy początek odpowiedzi
         self.started = True
-        return self.acc
+        return self._clean(self.acc)
 
     def flush(self) -> str:
         if self.hit or self.started or not self.acc:
@@ -110,8 +122,11 @@ class _SentinelGate:
         if self._non_answer(self.acc):
             self.hit = NO_ANSWER
             return ""
+        out = self._clean(self.acc)
+        if not out.strip():
+            return ""
         self.started = True
-        return self.acc
+        return out
 
     def late_hit(self) -> str | None:
         """Odpowiedź zaczęła się od znacznika (albo od zdania „nie mam informacji”). Znacznik w środku normalnej odpowiedzi to tylko
@@ -120,10 +135,7 @@ class _SentinelGate:
 
     def clean(self) -> str:
         """Treść odpowiedzi bez zabłąkanych znaczników [[…]]."""
-        out = self.acc
-        for sent in self.sentinels:
-            out = out.replace(sent, "")
-        return re.sub(r"[ \t]+\n", "\n", out).strip() if out != self.acc else self.acc
+        return self._clean(self.acc).strip() if self.acc else ""
 
 
 GENERAL_NOTICE = ("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy asystenta. Poniższa odpowiedź pochodzi z modelu językowego "
@@ -541,6 +553,15 @@ class Pipeline:
         yield ("replace" if replace else "chunk", rep.text)
         yield ("final", rep)
 
+    def _technical(self, s, rt, t0, flags, t_first=None, model="", replace=False) -> Iterator[tuple[str, object]]:
+        """Nie udało się przygotować odpowiedzi (technicznie) – to nie jest komunikat „poza zakresem”: gov.pl + kontakt do pracownika."""
+        rep = self._safe_reply("fallback.error", rt, s, "fallback", "fallback", flags)
+        rep.quick_replies = MAIN_CHIPS[:4]
+        rep.t_first_ms, rep.model = t_first, model
+        rep.t_total_ms = int((time.time() - t0) * 1000)
+        yield ("replace" if replace else "chunk", rep.text)
+        yield ("final", rep)
+
     def _out_of_scope(self, s, rt, t0, flags, t_first=None, model="", replace=False) -> Iterator[tuple[str, object]]:
         """Pytanie nie dotyczy funkcji asystenta: jasny komunikat „nie mogę w tym pomóc” + lista tematów, w których asystent pomaga."""
         rep = self._safe_reply("scope.generic", rt, s, "scope.generic", "template", flags)
@@ -550,16 +571,18 @@ class Pipeline:
         yield ("replace" if replace else "chunk", rep.text)
         yield ("final", rep)
 
-    def _general_allowed(self, a: Analysis, rt: Runtime, llm) -> bool:
-        """Czy wolno zapytać model o wiedzę ogólną: włączone w ustawieniach, jest model, a pytanie dotyczy formalności pojazdu."""
+    def _general_allowed(self, a: Analysis, rt: Runtime, llm, s: Session | None = None) -> bool:
+        """Czy pytanie „na temat”, którego nie ma w bazie, może trafić do modelu: włączone w ustawieniach, jest model, a pytanie dotyczy
+        formalności pojazdu (albo kontynuuje rozmowę o nich). Komunikat „poza zakresem” jest tylko dla pytań nie na temat."""
+        follow_up = bool(s is not None and (s.last_topic or s.pending or s.slots))
         return bool(llm is not None and rt["general_llm_fallback"] and rt["response_mode"] != "templates"
-                    and a.special is None and a.oos is None and a.vehicle_scope)
+                    and a.special is None and a.oos is None and (a.vehicle_scope or a.domain or follow_up))
 
     def _rag(self, a, s, rt, text, llm, t0, simplify: bool = False) -> Iterator[tuple[str, object]]:
         hits = self.kb.search(self._rewrite(text, s, a), k=int(rt["top_k"]), mode=rt["retrieval_mode"],
                               embedding_model=rt["embedding_model"], expired_policy=rt["expired_policy"])
         if not simplify and not self._grounded(text, hits):
-            if self._general_allowed(a, rt, llm):
+            if self._general_allowed(a, rt, llm, s):
                 yield from self._general(a, s, rt, text, llm, t0)
                 return
             yield from self._no_info(s, rt, t0, ["ungrounded"])
@@ -599,11 +622,16 @@ class Pipeline:
         # model zgłosił brak odpowiedzi w zatwierdzonych informacjach → wiedza ogólna (jeśli wolno), inaczej „brak informacji”
         if gate.late_hit() == OFF_TOPIC:
             self._bump(s, "event", "model_off_topic")
+            if a.vehicle_scope and not simplify and self._general_allowed(a, rt, llm, s):   # pytanie o pojazd nie jest „nie na temat” – odpowiada tryb ogólny
+                if gate.started:
+                    yield ("replace", "")
+                yield from self._general(a, s, rt, text, llm, t0)
+                return
             yield from self._out_of_scope(s, rt, t0, ["model_off_topic"], t_first, info.model, replace=gate.started)
             return
         if gate.late_hit() == NO_ANSWER:
             self._bump(s, "event", "model_no_answer")
-            if not simplify and self._general_allowed(a, rt, llm):
+            if not simplify and self._general_allowed(a, rt, llm, s):
                 if gate.started:
                     yield ("replace", "")
                 yield from self._general(a, s, rt, text, llm, t0)
@@ -622,11 +650,17 @@ class Pipeline:
             for total in (tools.REG_DAYS, tools.REG_DAYS_BUSINESS, tools.PCC_DAYS):
                 extra_nums |= {str(abs(n)), str(abs(total - n))}
         check = check_output(acc, facts, text, allowed_domains=domains, allow_emoji=persona.get("emoji", "nigdy") != "nigdy",
-                             extra_text=ctx_text, extra_numbers=extra_nums, secrets=secret_texts(rt))
+                             extra_text=ctx_text, extra_numbers=extra_nums, secrets=secret_texts(rt), numbers="all_redact")
         flags: list[str] = []
         if not check.ok:
+            # odpowiedź z bazy odrzucona przez kontrolę wyjścia – to NIE jest pytanie nie na temat: model odpowiada jeszcze raz w trybie ogólnym
             self._bump(s, "event", "output_guard_blocked")
-            yield from self._no_info(s, rt, t0, ["output_guard"] + check.issues, t_first, info.model, route="guard", replace=True)
+            if not simplify and self._general_allowed(a, rt, llm, s):
+                if gate.started:
+                    yield ("replace", "")
+                yield from self._general(a, s, rt, text, llm, t0)
+                return
+            yield from self._technical(s, rt, t0, ["output_guard"] + check.issues, t_first, info.model, replace=gate.started)
             return
         final = check.text
         flags += check.issues
@@ -661,18 +695,20 @@ class Pipeline:
         yield ("final", rep)
 
     # ------------------------------------------------------------------ wiedza ogólna modelu (poza bazą wiedzy)
-    def _general(self, a, s, rt, text, llm, t0) -> Iterator[tuple[str, object]]:
-        """Brak odpowiedzi w zatwierdzonej bazie: pytanie dotyczące formalności pojazdu trafia do modelu w trybie wiedzy ogólnej.
-        Odpowiedź jest oznaczona jako spoza bazy, bez kwot i stawek; pytania poza tematem model odrzuca znacznikiem [[POZA_ZAKRESEM]]."""
+    def _general(self, a, s, rt, text, llm, t0, _attempt: int = 0) -> Iterator[tuple[str, object]]:
+        """Brak odpowiedzi w zatwierdzonej bazie: pytanie na temat pojazdu trafia do modelu w trybie wiedzy ogólnej i model ZAWSZE odpowiada.
+        Odpowiedź jest oznaczona jako spoza bazy, bez kwot i stawek. Pytania tylko „w okolicy tematu” (bez słów o pojeździe) model może
+        odrzucić znacznikiem [[POZA_ZAKRESEM]] – wtedy pokazujemy komunikat „poza zakresem”. Odrzucona odpowiedź jest ponawiana raz."""
         if self._daily_cap_reached(rt):
             self._bump(s, "event", "daily_cap_reached")
             yield from self._degraded(a, s, rt, text, t0, flag="daily_cap")
             return
+        on_topic = bool(a.vehicle_scope)
         prompt = self.storage.get_prompt(s.prompt_version)
-        system = build_general_prompt(s.slots, tools.today(), rt)
+        system = build_general_prompt(s.slots, tools.today(), rt, on_topic=on_topic) + (RETRY_NUDGE if _attempt else "")
         contents = history_to_contents(s.history, text, int(rt["history_messages"]))
         info = StreamInfo()
-        gate = _SentinelGate(OFF_TOPIC, NO_ANSWER)
+        gate = _SentinelGate(detect_text=False, strip=(OFF_TOPIC, NO_ANSWER)) if on_topic else _SentinelGate(OFF_TOPIC, NO_ANSWER)
         t_first, shown = None, False
         try:
             for chunk in llm.stream(rt["model"], system, contents, min(float(prompt["temperature"]), 0.3),
@@ -698,13 +734,10 @@ class Pipeline:
             self._bump(s, "event", "general_llm_failed")
             yield from self._llm_failed(s, rt, e, t_first, info, t0)
             return
-        if gate.late_hit() == OFF_TOPIC:
-            self._bump(s, "event", "general_off_topic")
-            yield from self._out_of_scope(s, rt, t0, ["general_off_topic"], t_first, info.model, replace=shown)
-            return
-        if gate.late_hit():
-            self._bump(s, "event", "general_no_answer")
-            yield from self._no_info(s, rt, t0, ["general_no_answer"], t_first, info.model, replace=shown)
+        if gate.late_hit():                       # tylko pytania spoza głównego zakresu: model uznał je za nie na temat albo nie umie odpowiedzieć
+            self._bump(s, "event", "general_off_topic" if gate.late_hit() == OFF_TOPIC else "general_no_answer")
+            yield from self._out_of_scope(s, rt, t0, ["general_off_topic" if gate.late_hit() == OFF_TOPIC else "general_no_answer"],
+                                          t_first, info.model, replace=shown)
             return
 
         domains = {rt["official_url"].split("//")[-1].split("/")[0].removeprefix("www.")} if rt["official_url"] else set()
@@ -714,7 +747,12 @@ class Pipeline:
         check = check_output(acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money_redact", secrets=secret_texts(rt))
         if not check.ok:
             self._bump(s, "event", "output_guard_blocked")
-            yield from self._no_info(s, rt, t0, ["general_llm", "output_guard"] + check.issues, t_first, info.model, route="guard", replace=True)
+            if _attempt == 0:                     # odpowiedź odrzucona (pusta / wyciek / gwarancja / same kwoty) → jedna ponowna próba
+                if shown:
+                    yield ("replace", "")
+                yield from self._general(a, s, rt, text, llm, t0, _attempt=1)
+                return
+            yield from self._technical(s, rt, t0, ["general_llm", "output_guard"] + check.issues, t_first, info.model, replace=shown)
             return
         body = check.text
         footer = f"\n\nOficjalne źródło do weryfikacji: {rt['official_url']}" if "gov.pl" not in body.lower() else ""

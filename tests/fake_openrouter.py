@@ -12,7 +12,9 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __MONEYMIX__  – wiedza ogólna: odpowiedź z kwotą w jednym zdaniu i poprawnymi pozostałymi
   __THINK__     – blok <think>…</think> w treści odpowiedzi          __STRAY__  – zabłąkany znacznik [[BRAK_W_BAZIE]] na końcu normalnej odpowiedzi
   __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
-  __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
+  __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]]) – tylko gdy prompt dopuszcza odmowę (pytanie nie wprost o pojazd)
+  __REFUSE__    – model odmawia ZAWSZE, także gdy prompt każe odpowiedzieć (test: ponowienie, potem komunikat techniczny)
+  __RETRY__     – pierwsza próba w trybie ogólnym pusta (same znaczniki), druga normalna
 Model o nazwie zawierającej „missing” zwraca 404 („No endpoints found”).
 Model „reasoning-reject” odrzuca parametr `reasoning`; model „reasoning-nodisable” odrzuca tylko jego wyłączenie (test wariantów rozumowania).
 """
@@ -65,8 +67,11 @@ def _core_answer(body: dict) -> str:
     general = "(tryb wiedzy ogólnej)" in _system_text(body)
     if not general and ("__NOKB__" in user or "(brak pasujących zatwierdzonych informacji" in _system_text(body)):
         return "[[BRAK_W_BAZIE]]"
-    if general and "__OFFTOPIC__" in user:
+    strict = "Jeśli pytanie wykracza poza ten zakres" in _system_text(body)      # prompt dopuszcza odmowę (pytanie tylko „w okolicy tematu”)
+    if general and (("__OFFTOPIC__" in user and strict) or "__REFUSE__" in user):
         return "[[POZA_ZAKRESEM]]"
+    if general and "__RETRY__" in user and "Poprzednia próba odpowiedzi została odrzucona" not in _system_text(body):
+        return "[[BRAK_W_BAZIE]]"       # pierwsza próba pusta (same znaczniki), po ponowieniu normalna odpowiedź
     if general:
         return "Zawiadomienie o zbyciu pojazdu składa się w wydziale komunikacji, co do zasady w ciągu 30 dni od zbycia. Szczegóły: gov.pl."
     # odpowiedź „z bazy wiedzy”: przepisz pierwszy fakt z części Zatwierdzone informacje

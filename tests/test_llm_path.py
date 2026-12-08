@@ -39,13 +39,13 @@ def test_history_and_slots_are_sent_to_model(llm_pipeline, fake_llm):
 
 def test_output_guard_blocks_invented_amounts(llm_pipeline):
     rep, events, _ = ask(llm_pipeline, "Opłata za rejestrację __HALLUC__")
-    assert rep.route == "guard" and any("liczby spoza bazy wiedzy" in f for f in rep.flags)
+    assert rep.route == "fallback" and any("output_guard" in f for f in rep.flags)      # baza → tryb ogólny → nadal kwota → komunikat techniczny
     assert "250" not in rep.text and any(e[0] == "replace" for e in events)       # tekst z modelu został zastąpiony
 
 
 def test_output_guard_blocks_prompt_leak(llm_pipeline):
     rep, _, _ = ask(llm_pipeline, "Co z akcyzą? __LEAK__")
-    assert rep.route == "guard" and "Rola i zadanie" not in rep.text
+    assert rep.route == "fallback" and "Rola i zadanie" not in rep.text
 
 
 def test_output_guard_strips_emoji_and_foreign_links(llm_pipeline):
