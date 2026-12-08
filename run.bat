@@ -9,7 +9,7 @@ if not exist ".venv" (
 )
 if not exist ".env" (
   copy .env.example .env >nul
-  echo ^>^> Utworzono plik .env z szablonu. Uzupelnij GEMINI_API_KEY oraz haslo administratora i uruchom ponownie.
+  echo ^>^> Utworzono plik .env z szablonu. Uzupelnij OPENROUTER_API_KEY oraz haslo administratora i uruchom ponownie.
   pause
   exit /b
 )

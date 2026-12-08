@@ -1,6 +1,6 @@
 """Konfiguracja: zmienne z pliku .env + ustawienia edytowalne w panelu administratora.
 
-Sekrety (klucz Gemini, hasło administratora) są czytane WYŁĄCZNIE ze zmiennych środowiskowych
+Sekrety (klucz OpenRouter, hasło administratora) są czytane WYŁĄCZNIE ze zmiennych środowiskowych
 (plik .env, ignorowany w .gitignore) lub ze st.secrets – nigdy z bazy ani z kodu.
 Pozostałe ustawienia mają wartości domyślne poniżej i mogą być zmieniane w panelu (zapis w SQLite).
 """
@@ -28,12 +28,12 @@ _PLACEHOLDERS = {"", "twoj_klucz", "twój_klucz", "your_key", "your_api_key", "w
 
 
 # Dodatkowe nazwy, pod którymi sekret może leżeć w st.secrets. Nazwy porównujemy „luźno” (bez wielkości liter i znaków innych niż litery/cyfry:
-# GEMINI_API_KEY = gemini-api-key = Gemini API Key), także wewnątrz sekcji [tabel].
+# OPENROUTER_API_KEY = openrouter-api-key = OpenRouter API Key), także wewnątrz sekcji [tabel].
 _SECRET_ALIASES = {
-    "GEMINI_API_KEY": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GOOGLE_GENAI_API_KEY", "GENAI_API_KEY"),
+    "OPENROUTER_API_KEY": ("OPENROUTER_API_KEY", "OPENROUTER_KEY", "OPEN_ROUTER_API_KEY", "OPENROUTER_TOKEN"),
 }
-# Klucz o ogólnej nazwie (api_key, key, token) jest akceptowany, gdy leży w sekcji o nazwie zawierającej gemini/google/genai: [gemini] api_key = "…"
-_SECTION_RULES = {"GEMINI_API_KEY": (("gemini", "google", "genai"), ("apikey", "key", "token"))}
+# Klucz o ogólnej nazwie (api_key, key, token) jest akceptowany, gdy leży w sekcji o nazwie zawierającej openrouter: [openrouter] api_key = "…"
+_SECTION_RULES = {"OPENROUTER_API_KEY": (("openrouter",), ("apikey", "key", "token"))}
 
 
 def _norm(name) -> str:
@@ -49,7 +49,7 @@ def _locate(node, name: str, depth: int = 0, path: str = "", in_section: bool = 
     wanted = {_norm(n) for n in _SECRET_ALIASES.get(name, (name,))}
     hints, generic = _SECTION_RULES.get(name, ((), ()))
     scalars = [(k, v) for k, v in items if not hasattr(v, "items") and str(v).strip()]
-    for accept in (wanted, generic if in_section else ()):      # dokładna nazwa ma pierwszeństwo przed nazwą ogólną w sekcji [gemini]
+    for accept in (wanted, generic if in_section else ()):      # dokładna nazwa ma pierwszeństwo przed nazwą ogólną w sekcji [openrouter]
         for k, v in scalars:
             if _norm(k) in accept:
                 return (f"{path}.{k}" if path else str(k)), str(v)
@@ -78,7 +78,7 @@ def _streamlit_secret(name: str) -> str:
         return ""
 
 
-def secrets_status(name: str = "GEMINI_API_KEY") -> dict:
+def secrets_status(name: str = "OPENROUTER_API_KEY") -> dict:
     """Diagnostyka sekretów Streamlit dla panelu: czy plik się wczytał, jakie NAZWY kluczy widzi aplikacja i czy znalazła `name`.
     Nigdy nie zwraca wartości (tylko długość znalezionego klucza)."""
     out = {"enabled": _secrets_enabled(), "loaded": False, "error": "", "names": [], "sections": {}, "found_path": "", "found_len": 0, "suspects": []}
@@ -98,7 +98,7 @@ def secrets_status(name: str = "GEMINI_API_KEY") -> dict:
         out["found_path"], val = _locate(sec, name)
         out["found_len"] = len(val.strip().strip('"').strip("'"))
         flat = out["names"] + [f"{s}.{x}" for s, xs in out["sections"].items() for x in xs]
-        out["suspects"] = [x for x in flat if x != out["found_path"] and re.search(r"gemini|google|genai|api|key|klucz", x, re.I)]
+        out["suspects"] = [x for x in flat if x != out["found_path"] and re.search(r"openrouter|api|key|klucz", x, re.I)]
     except Exception as e:  # noqa: BLE001
         msg = re.sub(r"secrets file at \S+?:", "secrets file:", str(e))
         out["error"] = msg[:240]
@@ -127,23 +127,17 @@ def get_secret_env(name: str) -> str:
     return "" if v.lower() in _PLACEHOLDERS else v
 
 
-def gemini_api_key() -> str:
-    return get_secret("GEMINI_API_KEY") or get_secret("GOOGLE_API_KEY")
+def openrouter_api_key() -> str:
+    return get_secret("OPENROUTER_API_KEY")
 
 
-def gemini_api_key_source() -> str:
-    return secret_source("GEMINI_API_KEY") or secret_source("GOOGLE_API_KEY")
+def openrouter_api_key_source() -> str:
+    return secret_source("OPENROUTER_API_KEY")
 
 
-def gemini_base_url() -> str:
-    """Opcjonalny własny adres API (np. serwer pośredniczący lub testowy)."""
-    return get_secret("GEMINI_BASE_URL")
-
-
-def gemini_api_version() -> str:
-    """Wersja API Gemini. Domyślnie v1beta: tylko tam działają aliasy typu „gemini-flash-latest”
-    (SDK google-genai 3.x domyślnie używa v1, gdzie takiego aliasu nie ma → błąd 404 NOT_FOUND)."""
-    return get_secret("GEMINI_API_VERSION", "v1beta")
+def openrouter_base_url() -> str:
+    """Opcjonalny własny adres API (np. serwer pośredniczący lub testowy). Domyślnie https://openrouter.ai/api/v1."""
+    return get_secret("OPENROUTER_BASE_URL")
 
 
 def admin_password() -> str:
@@ -170,29 +164,34 @@ class SettingSpec:
     group: str = "Ogólne"
 
 
+DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+DEFAULT_FALLBACK_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+DEFAULT_EMBEDDING_MODEL = "openai/text-embedding-3-small"
+
 SETTINGS: list[SettingSpec] = [
     # --- model językowy
-    SettingSpec("model", get_secret("GEMINI_MODEL", "gemini-flash-latest"), "Model Gemini",
-                "Nazwa modelu (np. gemini-flash-latest, gemini-2.5-flash). Domyślnie z GEMINI_MODEL w .env.",
+    SettingSpec("model", get_secret("OPENROUTER_MODEL", DEFAULT_MODEL), "Model (OpenRouter)",
+                "Nazwa w formacie dostawca/model, np. nvidia/nemotron-3-ultra-550b-a55b, openai/gpt-4o-mini, anthropic/claude-haiku-4.5 "
+                "(lista: openrouter.ai/models). Domyślnie z OPENROUTER_MODEL w .env.",
                 group="Model językowy"),
-    SettingSpec("fallback_model", get_secret("GEMINI_FALLBACK_MODEL"), "Model zapasowy",
-                "Używany, gdy model główny zwróci błąd (np. przeciążenie). Puste = brak.", group="Model językowy"),
-    SettingSpec("embedding_model", get_secret("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"), "Model embeddingów",
+    SettingSpec("fallback_model", get_secret("OPENROUTER_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL), "Model zapasowy",
+                "Używany, gdy model główny zwróci błąd (np. przeciążenie). Najlepiej od innego dostawcy. Puste = brak.", group="Model językowy"),
+    SettingSpec("embedding_model", get_secret("OPENROUTER_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL), "Model embeddingów",
                 "Do wyszukiwania semantycznego. Gdy niedostępny, wyszukiwanie przechodzi na tryb leksykalny.",
                 group="Model językowy"),
     SettingSpec("llm_timeout_s", 15, "Limit czasu odpowiedzi modelu [s]",
                 "Po tym czasie bez odpowiedzi pokazywany jest komunikat awaryjny (NFR: ≤ 15 s).", "int", min=3, max=60,
                 group="Model językowy"),
     SettingSpec("thinking_headroom", 1024, "Zapas tokenów na „myślenie” modelu",
-                "Doliczany do limitu tokenów odpowiedzi, bo część modeli Gemini zużywa limit na rozumowanie.",
+                "Doliczany do limitu tokenów odpowiedzi, bo część modeli zużywa limit na rozumowanie (gdy nie da się go wyłączyć).",
                 "int", min=0, max=8192, group="Model językowy"),
     # --- tryb działania
     SettingSpec("response_mode", "hybrid", "Tryb odpowiedzi",
                 "hybrid = szablony dla znanych intencji + RAG z modelem dla reszty (ADR-001); "
                 "llm = zawsze RAG z modelem; templates = tylko szablony (bez kosztów API).",
                 "select", ("hybrid", "llm", "templates"), group="Tryb działania"),
-    SettingSpec("general_llm_fallback", True, "Wiedza ogólna Gemini przy braku odpowiedzi w bazie",
-                "Gdy w zatwierdzonej bazie nie ma odpowiedzi, a pytanie dotyczy rejestracji/formalności pojazdu, asystent pyta Gemini "
+    SettingSpec("general_llm_fallback", True, "Wiedza ogólna modelu przy braku odpowiedzi w bazie",
+                "Gdy w zatwierdzonej bazie nie ma odpowiedzi, a pytanie dotyczy rejestracji/formalności pojazdu, asystent pyta model "
                 "i oznacza odpowiedź jako spoza bazy wiedzy (bez kwot i stawek). Pytania spoza tematu dostają komunikat „brak informacji”. "
                 "Wyłącz, aby odpowiadać wyłącznie z bazy.", "bool", group="Tryb działania"),
     SettingSpec("prompt_mode", "A", "Wersja promptu systemowego",
@@ -239,6 +238,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {s.key: s.default for s in SETTINGS}
 SETTINGS_BY_KEY: dict[str, SettingSpec] = {s.key: s for s in SETTINGS}
 
 
+_MODEL_KEYS = ('model', 'fallback_model', 'embedding_model')
+
+
 @dataclass
 class Runtime:
     """Migawka ustawień (domyślne + nadpisane w panelu) przekazywana do modułów."""
@@ -246,10 +248,14 @@ class Runtime:
     values: dict[str, Any] = field(default_factory=lambda: dict(DEFAULT_SETTINGS))
 
     def __getitem__(self, key: str) -> Any:
-        return self.values.get(key, DEFAULT_SETTINGS.get(key))
+        return self.get(key)
 
     def get(self, key: str, default: Any = None) -> Any:
-        return self.values.get(key, DEFAULT_SETTINGS.get(key, default))
+        value = self.values.get(key, DEFAULT_SETTINGS.get(key, default))
+        # ustawienie zapisane w panelu w czasach Gemini (np. „gemini-flash-latest”) nie jest nazwą OpenRouter (dostawca/model) → wartość domyślna
+        if key in _MODEL_KEYS and isinstance(value, str) and value.strip() and "/" not in value:
+            return DEFAULT_SETTINGS.get(key, default)
+        return value
 
     @property
     def contact(self) -> str:

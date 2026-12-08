@@ -258,7 +258,7 @@ VEHICLE_SCOPE = re.compile(
     r"tablice zerowe|zolt\w* tablic|zabytk|oc\b.{0,20}\b(rejestr|zbyci)")
 
 # Pytania, na które szablony (rejestracja zakupionego auta) NIE odpowiadają: wtórniki i zgubione dokumenty, pojazdy zabytkowe,
-# sprzedaż i wyrejestrowanie. Trafiają do wyszukiwania w bazie, a gdy jej brak – do wiedzy ogólnej Gemini.
+# sprzedaż i wyrejestrowanie. Trafiają do wyszukiwania w bazie, a gdy jej brak – do wiedzy ogólnej modelu.
 OFF_TEMPLATE = re.compile(r"\bwtornik|\bduplikat|\b(zgubi|zagubi|utrac|utrat|zniszcz|uszkodz|skradz|ukradl|ukradli)\w*\b.{0,30}\b(dowod|tablic|nalepk|karta|karte|karty|dokument)|"
                           r"\bzabytk|\bhistoryczn|\bkolekcjon|\byoungtimer")
 SALE_DEREG = re.compile(r"\bsprzed(aj|aje|ac|am|al|ala|ali|az|aza|azy|aniu)\w*|\bsprzedal\w*|\bzbyci\w*|\bzbyc\b|\bzbyl\w*|\bwyrejestr\w*")

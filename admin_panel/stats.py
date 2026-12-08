@@ -54,7 +54,7 @@ def render(storage, pl, rt) -> None:
               help="Odpowiedzi „nie mam tej informacji” i komunikaty awaryjne – kandydaci do rozbudowy bazy wiedzy.")
     cap = rt["global_daily_llm_limit"]
     c4.metric("Zapytania do modelu", f"{storage.stat_today('event', 'llm_call')}" + (f" / {cap}" if cap else ""),
-              help="Dzisiejsze zapytania do Gemini względem dziennego limitu (Ustawienia).")
+              help="Dzisiejsze zapytania do modelu względem dziennego limitu (Ustawienia).")
 
     c5, c6, c7, c8 = st.columns(4)
     c5.metric("Zmiana roli", events.get("injection_blocked", 0), help="Zablokowane próby zmiany roli lub wycieku promptu.")

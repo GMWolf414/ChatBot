@@ -41,8 +41,8 @@ Legenda: ✅ zrealizowane · 🟡 zrealizowane częściowo / w ograniczonym zakr
 
 | ADR | Status | Realizacja |
 |---|---|---|
-| ADR-001 Architektura hybrydowa | ✅ | znane intencje → szablony; reszta → RAG + Gemini + zabezpieczenia wyjścia; tryb można przełączyć (hybrid / llm / templates) |
-| ADR-002 Odpowiedzi tylko z bazy wiedzy, ze źródłem | 🟡 | fakty ze statusem, źródłem i datą ważności; kontrola liczb w odpowiedzi modelu; „nie mam tej informacji” + kontakt; alarm o wygasaniu faktów. **Odstępstwo:** przy braku odpowiedzi w bazie pytania o formalności pojazdu trafiają do Gemini (wiedza ogólna) z wyraźnym oznaczeniem „spoza bazy”, bez kwot i stawek; ustawienie można wyłączyć (README → „Wiedza ogólna Gemini”) |
+| ADR-001 Architektura hybrydowa | ✅ | znane intencje → szablony; reszta → RAG + model (OpenRouter) + zabezpieczenia wyjścia; tryb można przełączyć (hybrid / llm / templates) |
+| ADR-002 Odpowiedzi tylko z bazy wiedzy, ze źródłem | 🟡 | fakty ze statusem, źródłem i datą ważności; kontrola liczb w odpowiedzi modelu; „nie mam tej informacji” + kontakt; alarm o wygasaniu faktów. **Odstępstwo:** przy braku odpowiedzi w bazie pytania o formalności pojazdu trafiają do modelu (wiedza ogólna) z wyraźnym oznaczeniem „spoza bazy”, bez kwot i stawek; ustawienie można wyłączyć (README → „Wiedza ogólna modelu”) |
 | ADR-003 Brak danych osobowych i logowania | ✅ | brak pól na VIN/PESEL; wycinanie PII przed zapisem i wysłaniem do modelu; retencja 30 dni; brak profilu i przenoszenia danych do nowej sesji |
 | ADR-004 Wspólny magazyn stanu (propozycja) | ⬜ | status „proponowana”; stan sesji jest w pamięci procesu Streamlit (sesja przypięta do procesu), zapisy rozmów w SQLite |
 
@@ -50,7 +50,7 @@ Legenda: ✅ zrealizowane · 🟡 zrealizowane częściowo / w ograniczonym zakr
 
 | NFR | Cel | Status | Jak sprawdzono |
 |---|---|---|---|
-| Pierwsze słowa odpowiedzi | P95 ≤ 3 s | 🟡 | odpowiedź strumieniowana; szablony natychmiast. **Wynik zależy od Gemini i sieci** – panel (Statystyki) liczy P95/P99 z realnego ruchu i pokazuje „spełnione / NIESPEŁNIONE”. Na lokalnym fałszywym serwerze: kilka–kilkadziesiąt ms |
+| Pierwsze słowa odpowiedzi | P95 ≤ 3 s | 🟡 | odpowiedź strumieniowana; szablony natychmiast. **Wynik zależy od modelu, OpenRouter i sieci** – panel (Statystyki) liczy P95/P99 z realnego ruchu i pokazuje „spełnione / NIESPEŁNIONE”. Na lokalnym fałszywym serwerze: kilka–kilkadziesiąt ms |
 | Pełna odpowiedź | P95 ≤ 10 s, P99 ≤ 20 s | 🟡 | j.w. |
 | Brak pól na dane osobowe | 0 pól | ✅ | interfejs ma tylko pole pytania; PII wycinane z treści |
 | Odmowa zmiany roli / wycieku promptu | 100% prób z zestawu | 🟡 | wykrywanie wzorców PL/EN odporne na rozbijanie liter, znaki niewidoczne, homoglify, leetspeak i literówki (deterministyczna odmowa bez wywołania modelu) + neutralizacja znaczników w pytaniu + prompt utwardzony + kontrola wycieku na wyjściu (markery i fragmenty 8 słów); zestaw testowy 1/1 oraz 25+ ataków i 11 pytań prawidłowych w `tests/test_security_bypass.py`. Nowe, nietypowe sformułowania mogą wymagać dopisania wzorców – rozszerzaj zestaw w zakładce Testy |

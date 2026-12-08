@@ -1,6 +1,6 @@
 """Baza wiedzy (zatwierdzone informacje W1–W7 + rejestr źródeł) i wyszukiwanie fragmentów.
 
-Wyszukiwanie: leksykalne (TF-IDF z n-gramów znakowych) i/lub semantyczne (embeddingi Gemini zapisane
+Wyszukiwanie: leksykalne (TF-IDF z n-gramów znakowych) i/lub semantyczne (embeddingi modelu (OpenRouter) zapisane
 w lokalnej bazie wektorowej SQLite). Tryb „hybrid” łączy oba. Przy awarii embeddingów wyszukiwanie
 automatycznie wraca do trybu leksykalnego (bezpiecznik 10 min), więc użytkownik nigdy nie widzi błędu.
 """
@@ -142,7 +142,7 @@ class KnowledgeBase:
                 out[f.id] = float(np.dot(q, np.frombuffer(row[1], dtype=np.float32)))
         return out or None
 
-    def search(self, query: str, k: int = 4, mode: str = "auto", embedding_model: str = "gemini-embedding-001",
+    def search(self, query: str, k: int = 4, mode: str = "auto", embedding_model: str = "openai/text-embedding-3-small",
                expired_policy: str = "warn") -> list[Hit]:
         facts = self.facts(True, expired_policy)
         if not facts or not query.strip():

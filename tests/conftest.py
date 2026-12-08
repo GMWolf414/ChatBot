@@ -1,4 +1,4 @@
-"""Wspólne fixtury testów: izolowana baza SQLite, brak prawdziwego klucza API, fałszywy serwer Gemini."""
+"""Wspólne fixtury testów: izolowana baza SQLite, brak prawdziwego klucza API, fałszywy serwer OpenRouter."""
 import os
 import sys
 from pathlib import Path
@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 os.environ["CHATBOT_NO_DOTENV"] = "1"   # testy są hermetyczne: prawdziwy plik .env (klucz, hasło, kontakt) ich nie dotyczy
-for _k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_BASE_URL", "ADMIN_PASSWORD", "ADMIN_PASSWORD_HASH"):
+for _k in ("OPENROUTER_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL", "OPENROUTER_FALLBACK_MODEL", "ADMIN_PASSWORD", "ADMIN_PASSWORD_HASH"):
     os.environ.pop(_k, None)
 
 
@@ -30,8 +30,8 @@ def pipeline(storage):
 
 
 @pytest.fixture(scope="session")
-def fake_gemini():
-    import fake_gemini as fg
+def fake_llm():
+    import fake_openrouter as fg
 
     srv = fg.start()
     yield srv
@@ -39,15 +39,15 @@ def fake_gemini():
 
 
 @pytest.fixture()
-def llm_pipeline(storage, fake_gemini, monkeypatch):
-    """Pipeline z prawdziwym SDK google-genai skierowanym na lokalny, fałszywy serwer Gemini."""
+def llm_pipeline(storage, fake_llm, monkeypatch):
+    """Pipeline z prawdziwym klientem OpenRouter skierowanym na lokalny, fałszywy serwer."""
     from chatbot import llm
     from chatbot.pipeline import Pipeline
 
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_BASE_URL", fake_gemini.url)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", fake_llm.url)
     llm._clients.clear()
-    fake_gemini.requests.clear()
+    fake_llm.requests.clear()
     storage.set_setting("response_mode", "llm")
     yield Pipeline(storage)
     llm._clients.clear()

@@ -97,10 +97,10 @@ def test_login_lockout_after_failures(monkeypatch, storage):
 
 
 def test_placeholder_secrets_are_treated_as_unset(monkeypatch):
-    from chatbot.config import gemini_api_key
+    from chatbot.config import openrouter_api_key
 
-    monkeypatch.setenv("GEMINI_API_KEY", "twoj_klucz")
-    assert gemini_api_key() == ""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "twoj_klucz")
+    assert openrouter_api_key() == ""
 
 
 def test_chunking():

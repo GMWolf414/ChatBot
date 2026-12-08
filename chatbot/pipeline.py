@@ -2,7 +2,7 @@
 
 Użytkownik → kanał → zabezpieczenia wejścia → przygotowanie tekstu → klasyfikator intencji i encje → zarządzanie dialogiem →
    · znana intencja  → szablony odpowiedzi (NLG)
-   · pozostałe       → wyszukiwanie w bazie wiedzy → model Gemini → zabezpieczenia wyjścia
+   · pozostałe       → wyszukiwanie w bazie wiedzy → model językowy (OpenRouter) → zabezpieczenia wyjścia
 → wysłanie odpowiedzi (+ przekazanie człowiekowi, gdy asystent nie zna odpowiedzi).
 
 `Pipeline.run()` jest generatorem zdarzeń (kind, payload):
@@ -118,7 +118,7 @@ class _SentinelGate:
         return self.hit or next((x for x in self.sentinels if x in self.acc), None)
 
 
-GENERAL_NOTICE = ("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy asystenta. Poniższa odpowiedź pochodzi z modelu Gemini "
+GENERAL_NOTICE = ("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy asystenta. Poniższa odpowiedź pochodzi z modelu językowego "
                   "(wiedza ogólna), może być niepełna lub nieaktualna – zweryfikuj ją w wydziale komunikacji lub na gov.pl.\n\n")
 
 
@@ -543,7 +543,7 @@ class Pipeline:
         yield ("final", rep)
 
     def _general_allowed(self, a: Analysis, rt: Runtime, llm) -> bool:
-        """Czy wolno zapytać Gemini o wiedzę ogólną: włączone w ustawieniach, jest model, a pytanie dotyczy formalności pojazdu."""
+        """Czy wolno zapytać model o wiedzę ogólną: włączone w ustawieniach, jest model, a pytanie dotyczy formalności pojazdu."""
         return bool(llm is not None and rt["general_llm_fallback"] and rt["response_mode"] != "templates"
                     and a.special is None and a.oos is None and a.vehicle_scope)
 
@@ -652,9 +652,9 @@ class Pipeline:
         yield ("replace", rep.text)
         yield ("final", rep)
 
-    # ------------------------------------------------------------------ wiedza ogólna Gemini (poza bazą wiedzy)
+    # ------------------------------------------------------------------ wiedza ogólna modelu (poza bazą wiedzy)
     def _general(self, a, s, rt, text, llm, t0) -> Iterator[tuple[str, object]]:
-        """Brak odpowiedzi w zatwierdzonej bazie: pytanie dotyczące formalności pojazdu trafia do Gemini w trybie wiedzy ogólnej.
+        """Brak odpowiedzi w zatwierdzonej bazie: pytanie dotyczące formalności pojazdu trafia do modelu w trybie wiedzy ogólnej.
         Odpowiedź jest oznaczona jako spoza bazy, bez kwot i stawek; pytania poza tematem model odrzuca znacznikiem [[POZA_ZAKRESEM]]."""
         if self._daily_cap_reached(rt):
             self._bump(s, "event", "daily_cap_reached")

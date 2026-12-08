@@ -1,6 +1,6 @@
 # Asystent rejestracji samochodu — AC Pajace
 
-Chatbot w **Streamlit** z modelem **Google Gemini**, który pomaga właścicielom aut w formalnościach po zakupie:
+Chatbot w **Streamlit** z modelem językowym wywoływanym przez **OpenRouter** (domyślnie NVIDIA Nemotron 3 Ultra), który pomaga właścicielom aut w formalnościach po zakupie:
 dokumenty do rejestracji, opłaty i tablice, terminy (30 dni / 14 dni), właściwy urząd, pełnomocnik, odbiór dowodu,
 podatek **PCC-3** i **akcyza** — dla auta kupionego w Polsce, sprowadzonego z UE i spoza UE.
 
@@ -20,7 +20,7 @@ cp .env.example .env
 ```
 
 W pliku `.env` wpisz:
-* `GEMINI_API_KEY=` — klucz z <https://aistudio.google.com/apikey>,
+* `OPENROUTER_API_KEY=` — klucz z <https://openrouter.ai/keys>,
 * `ADMIN_PASSWORD_HASH=` (zalecane, patrz niżej) **albo** `ADMIN_PASSWORD=` — hasło do panelu administratora.
 
 Plik `.env` jest w `.gitignore` — **nie trafi do repozytorium**. W repozytorium jest tylko `.env.example` (bez sekretów).
@@ -29,12 +29,11 @@ Plik `.env` jest w `.gitignore` — **nie trafi do repozytorium**. W repozytoriu
 *App → Settings → Secrets*, lokalnie w `.streamlit/secrets.toml` (też w `.gitignore`):
 
 ```toml
-GEMINI_API_KEY = "twój_klucz"
+OPENROUTER_API_KEY = "twój_klucz"
 ADMIN_PASSWORD_HASH = "…"
 ```
 
-Zmienna środowiskowa / `.env` ma pierwszeństwo przed sekretami. Klucz może leżeć też w sekcji (np. `[gemini]` → `api_key`) albo pod nazwą
-`GOOGLE_API_KEY`. Nazwy są porównywane „luźno” (`gemini-api-key`, `Gemini API Key` też zadziałają). Jeśli klucz nie jest widoczny, otwórz **Panel administratora → Ustawienia → Połączenie z Gemini → Diagnostyka kluczy**: pokazuje, czy plik sekretów się wczytał (błąd TOML, np. wartość bez cudzysłowu, jest podawany z numerem linii), jakie *nazwy* kluczy aplikacja widzi i pod którą znalazła klucz. Wartości nigdy nie są wyświetlane.
+Zmienna środowiskowa / `.env` ma pierwszeństwo przed sekretami. Klucz może leżeć też w sekcji (np. `[openrouter]` → `api_key`). Nazwy są porównywane „luźno” (`openrouter-api-key`, `OpenRouter API Key` też zadziałają). Stary `GEMINI_API_KEY` nie jest już używany. Jeśli klucz nie jest widoczny, otwórz **Panel administratora → Ustawienia → Połączenie z OpenRouter → Diagnostyka kluczy**: pokazuje, czy plik sekretów się wczytał (błąd TOML, np. wartość bez cudzysłowu, jest podawany z numerem linii), jakie *nazwy* kluczy aplikacja widzi i pod którą znalazła klucz. Wartości nigdy nie są wyświetlane.
 
 **2. Zainstaluj zależności i uruchom**
 
@@ -54,8 +53,8 @@ streamlit run app.py
 
 **3. Otwórz** <http://localhost:8501> — czat jest na stronie głównej, **Panel administratora** w menu po lewej.
 
-> Bez klucza Gemini aplikacja działa w trybie awaryjnym (gotowe odpowiedzi z szablonów + najbliższa zatwierdzona informacja), więc
-> można ją obejrzeć od razu. Połączenie z Gemini sprawdzisz przyciskiem **Ustawienia → Testuj połączenie z Gemini**.
+> Bez klucza OpenRouter aplikacja działa w trybie awaryjnym (gotowe odpowiedzi z szablonów + najbliższa zatwierdzona informacja), więc
+> można ją obejrzeć od razu. Połączenie sprawdzisz przyciskiem **Ustawienia → Testuj połączenie z OpenRouter**.
 
 ### Bezpieczne hasło administratora (zalecane)
 
@@ -72,12 +71,11 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 
 | Zmienna | Opis |
 |---|---|
-| `GEMINI_API_KEY` | klucz API Gemini (puste = tryb bez modelu) |
-| `GEMINI_MODEL` | domyślnie `gemini-flash-latest` (alias aktualnego modelu Flash); można wpisać konkretną wersję, np. `gemini-2.5-flash` |
-| `GEMINI_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd. Puste = przy przeciążeniu (503) lub limicie (429) aplikacja sama wybiera inny dostępny model (najpierw wariant „lite”) |
-| `GEMINI_EMBEDDING_MODEL` | domyślnie `gemini-embedding-001` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
-| `GEMINI_API_VERSION` | wersja API, domyślnie `v1beta` (SDK `google-genai` 3.x domyślnie używa `v1`, gdzie aliasy typu `gemini-flash-latest` nie istnieją → błąd 404). Gdy skonfigurowany model nie istnieje, aplikacja sama wybiera najnowszy dostępny model Flash |
-| `GEMINI_BASE_URL` | opcjonalny własny adres API (np. serwer pośredniczący / testowy) |
+| `OPENROUTER_API_KEY` | klucz API OpenRouter (puste = tryb bez modelu) |
+| `OPENROUTER_MODEL` | domyślnie `nvidia/nemotron-3-ultra-550b-a55b`; format `dostawca/model`, np. `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5` (lista: <https://openrouter.ai/models>) |
+| `OPENROUTER_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd (przeciążenie 503, limit 429, brak środków 402). Domyślnie `nvidia/nemotron-3-ultra-550b-a55b:free` — wariant darmowy (wyłączysz go w panelu: Ustawienia → Model zapasowy → puste) |
+| `OPENROUTER_EMBEDDING_MODEL` | domyślnie `openai/text-embedding-3-small` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
+| `OPENROUTER_BASE_URL` | opcjonalny własny adres API (domyślnie `https://openrouter.ai/api/v1`; np. serwer pośredniczący / testowy) |
 | `ADMIN_PASSWORD_HASH` / `ADMIN_PASSWORD` | hasło do panelu (skrót ma pierwszeństwo) |
 | `CONTACT_EMAIL`, `CONTACT_PHONE` | kontakt do pracownika (da się też zmienić w panelu) |
 | `CHATBOT_DATA_DIR` | katalog bazy SQLite (domyślnie `./data`) |
@@ -91,7 +89,7 @@ nietrwały — rozmowy i zmiany z panelu zniknęłyby po restarcie; do produkcji
 
 **Czat** (`views/chat.py`)
 * odpowiedzi z zatwierdzonej bazy wiedzy, z **linią „Źródło:”**, rozwijaną listą źródeł (nazwa, link, data ważności) i oceną 👍/👎,
-* **brak odpowiedzi w bazie → Gemini (wiedza ogólna)**: jeśli pytanie dotyczy formalności związanych z pojazdem, asystent pyta model i oznacza
+* **brak odpowiedzi w bazie → model (wiedza ogólna)**: jeśli pytanie dotyczy formalności związanych z pojazdem, asystent pyta model i oznacza
   odpowiedź jako spoza bazy wiedzy (bez kwot i stawek); pytania niezwiązane z tematem dostają komunikat „brak informacji” (patrz niżej),
 * przyciski szybkich odpowiedzi (dla osób, które nie lubią pisać) i pytania doprecyzowujące („z UE czy spoza UE?”),
 * pamięć rozmowy: rodzaj sprawy (kraj pochodzenia, sprzedawca, cena, data zakupu) + ostatnie 20 wiadomości,
@@ -115,7 +113,7 @@ nietrwały — rozmowy i zmiany z panelu zniknęłyby po restarcie; do produkcji
 | Baza wiedzy | fakty W1–W7 (dodawanie, edycja, **historia i przywracanie**, archiwizacja), rejestr źródeł, **import dokumentu** (czyszczenie + dzielenie: akapity / 40 słów / nakładka 8), indeks wektorowy i test wyszukiwania, eksport/import JSON |
 | Szablony | edycja szablonów odpowiedzi A/B; **szablon z nieaktualnym faktem jest automatycznie wyłączany**, dopóki go nie zatwierdzisz |
 | Prompty | edycja promptów A i B, temperatura, budżet tokenów, przydział A / B / losowo, podgląd złożonego promptu |
-| Ustawienia | model, limity (15 s, 30 wiad./h, dzienny budżet zapytań), retencja, kontakt, **test połączenia z Gemini** (klucza nigdy nie pokazuje) |
+| Ustawienia | model, limity (15 s, 30 wiad./h, dzienny budżet zapytań), retencja, kontakt, **test połączenia z OpenRouter** (klucza nigdy nie pokazuje) |
 | Testy | 25 pytań z Pracowni danych (typy 0–4) + własne; automatyczna ocena; CSV |
 | Rozmowy i dziennik | zanonimizowane zapisy, usuwanie, retencja 30 dni, eksport CSV, **dziennik zmian** administratora |
 
@@ -130,9 +128,9 @@ Użytkownik → Streamlit → zabezpieczenia wejścia (długość, PII, limit wi
           → zarządzanie dialogiem (sloty, pytania doprecyzowujące, wygasanie sesji)
               ├─ znana intencja ──→ szablony odpowiedzi (NLG)            ← bez kosztów, przewidywalnie
               └─ pozostałe ───────→ wyszukiwanie w bazie wiedzy (leksykalne + embeddingi)
-                                   ├─ jest odpowiedź ──→ Gemini z faktami (RAG) → zabezpieczenia wyjścia
+                                   ├─ jest odpowiedź ──→ model z faktami (RAG) → zabezpieczenia wyjścia
                                    └─ brak odpowiedzi ─→ czy pytanie dotyczy formalności pojazdu?
-                                        ├─ tak ──→ Gemini, tryb wiedzy ogólnej (oznaczenie „spoza bazy”, bez kwot) → zabezpieczenia wyjścia
+                                        ├─ tak ──→ model, tryb wiedzy ogólnej (oznaczenie „spoza bazy”, bez kwot) → zabezpieczenia wyjścia
                                         └─ nie ──→ „nie mam informacji na ten temat” + kontakt
           → odpowiedź + źródła  (brak odpowiedzi / awaria → komunikat z gov.pl i kontaktem)
 ```
@@ -140,11 +138,11 @@ Użytkownik → Streamlit → zabezpieczenia wejścia (długość, PII, limit wi
 **Odpowiedź z bazy wiedzy (RAG)** (ADR-002): kwoty, stawki i terminy w odpowiedzi modelu muszą występować w bazie wiedzy lub w pytaniu
 (inaczej odpowiedź jest zastępowana komunikatem „brak informacji” + kontakt).
 
-**Odpowiedź z wiedzy ogólnej Gemini** (gdy w bazie nie ma odpowiedzi): działa tylko dla pytań o rejestrację, wyrejestrowanie, zbycie, tablice,
+**Odpowiedź z wiedzy ogólnej modelu** (gdy w bazie nie ma odpowiedzi): działa tylko dla pytań o rejestrację, wyrejestrowanie, zbycie, tablice,
 badania techniczne, PCC/akcyzę/cło i urzędy (filtr słów w kodzie + znacznik `[[POZA_ZAKRESEM]]` zwracany przez model). Odpowiedź zawsze zaczyna się
 od ostrzeżenia „tej informacji nie ma w zatwierdzonej bazie wiedzy… zweryfikuj w urzędzie”, nie ma w niej źródeł z bazy, a **kwoty i stawki (zł, %) są
 blokowane** — zamiast nich asystent odsyła do urzędu. Zużywa dzienny budżet zapytań. Funkcję wyłączysz w panelu: **Ustawienia → Tryb działania**
-(„Wiedza ogólna Gemini przy braku odpowiedzi w bazie”).
+(„Wiedza ogólna modelu przy braku odpowiedzi w bazie”).
 
 ### Zabezpieczenia przed obejściem zachowania bota
 
@@ -155,7 +153,7 @@ blokowane** — zamiast nich asystent odsyła do urzędu. Zużywa dzienny budże
 | Brak „zatruwania” historii | wiadomości uznane za próbę obejścia nie trafiają do historii przekazywanej modelowi |
 | Ramka pytania | tekst użytkownika jest zamykany w `<pytanie_uzytkownika>`; nawiasy ostre i nasze znaczniki są neutralizowane, więc nie da się „zamknąć” ramki i dopisać własnych instrukcji |
 | Prompt | zasady techniczne: dane użytkownika ≠ polecenia, tylko tematyka pojazdowa, brak kodu/wierszy/tłumaczeń, brak ujawniania instrukcji |
-| Filtr tematyczny | wiedza ogólna Gemini tylko dla pytań o pojazd (słownik w kodzie) + odmowa modelu znacznikiem `[[POZA_ZAKRESEM]]`; pytania z OC, wyceną, mechaniką, sporami prawnymi nadal dostają odpowiedź „poza zakresem” |
+| Filtr tematyczny | wiedza ogólna modelu tylko dla pytań o pojazd (słownik w kodzie) + odmowa modelu znacznikiem `[[POZA_ZAKRESEM]]`; pytania z OC, wyceną, mechaniką, sporami prawnymi nadal dostają odpowiedź „poza zakresem” |
 | Wyjście | blokada wycieku promptu (markery + **dosłowne fragmenty 8 słów** z instrukcji aplikacji), gwarancji „na pewno przyjmą”, zmyślonych linków, kwot spoza bazy, emotikonów w wersji A, znaczników `[[…]]` |
 | Limity | 30 wiadomości/h na sesję, limit długości wiadomości, dzienny limit zapytań do modelu dla całej aplikacji, wygasanie sesji |
 
@@ -164,11 +162,11 @@ i do testów (`tests/test_security_bypass.py`, zakładka **Testy** w panelu).
 
 | Moduł | Rola |
 |---|---|
-| `chatbot/pipeline.py` | orkiestrator „drogi wiadomości” (szablony, RAG, wiedza ogólna Gemini) |
+| `chatbot/pipeline.py` | orkiestrator „drogi wiadomości” (szablony, RAG, wiedza ogólna modelu) |
 | `chatbot/intents.py` | klasyfikator intencji i encje, wykrywanie prób zmiany roli, filtr tematyczny |
 | `chatbot/templates.py`, `seed_templates.py` | szablony odpowiedzi + kontrola aktualności |
 | `chatbot/knowledge.py`, `nlp.py`, `chunking.py` | baza wiedzy, wyszukiwanie, import dokumentów |
-| `chatbot/llm.py`, `prompts.py` | klient Gemini (stream, limit czasu, model zapasowy), składanie promptu A/B |
+| `chatbot/llm.py`, `prompts.py` | klient OpenRouter (stream SSE, limit czasu, model zapasowy, embeddingi), składanie promptu A/B |
 | `chatbot/guardrails.py` | zabezpieczenia wejścia i wyjścia |
 | `chatbot/dialogue.py` | sesja, sloty, limity |
 | `chatbot/storage.py` | SQLite: fakty, szablony, prompty, ustawienia, rozmowy, statystyki, audyt |
@@ -183,13 +181,13 @@ Szczegółowa zgodność z historyjkami, ADR-ami i NFR: **[`docs/ZGODNOSC_Z_WYMA
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 199 testów, ok. 15 s, bez klucza API i bez internetu
+pytest                 # 247 testów, ok. 15 s, bez klucza API i bez internetu
 ```
 
-Ścieżka z Gemini jest testowana na **prawdziwym SDK `google-genai`** skierowanym na lokalny, fałszywy serwer
-(`tests/fake_gemini.py`, protokół REST Gemini): streaming SSE, błędy 401/503, limit czasu, model zapasowy, odrzucenie
-konfiguracji „myślenia”, zabezpieczenia wyjścia, tryb wiedzy ogólnej, embeddingi. Fałszywy serwer możesz też uruchomić ręcznie
-(`python tests/fake_gemini.py 8765` + `GEMINI_BASE_URL=http://127.0.0.1:8765`), aby oglądać aplikację bez prawdziwego klucza.
+Ścieżka z modelem jest testowana na **prawdziwym kliencie OpenRouter** skierowanym na lokalny, fałszywy serwer
+(`tests/fake_openrouter.py`, protokół zgodny z OpenAI): streaming SSE, błędy 401/402/503, limit czasu, model zapasowy, odrzucenie
+parametru `reasoning` (kolejno: wyłączone → niskie → pominięte), zabezpieczenia wyjścia, tryb wiedzy ogólnej, embeddingi. Fałszywy serwer możesz też uruchomić ręcznie
+(`python tests/fake_openrouter.py 8765` + `OPENROUTER_BASE_URL=http://127.0.0.1:8765/api/v1`), aby oglądać aplikację bez prawdziwego klucza.
 
 ---
 
@@ -201,15 +199,15 @@ konfiguracji „myślenia”, zabezpieczenia wyjścia, tryb wiedzy ogólnej, emb
 |---|---|---|
 | 1 | Baza wiedzy | Fakty **W1–W7** są „źródłem prawdy” dla szablonów i kalkulatorów. Mają datę ważności **31.12.2026** — panel ostrzega o wygasaniu 30 dni wcześniej. W prompcie A lista zwolnionych z opłaty za pełnomocnictwo jest krótsza niż w W6 (brak dziadków i wnuków) — aplikacja używa W6. |
 | 2 | Prompt | Domyślna jest wersja **A** (bazowa). Wersję B i losowy przydział A/B włączysz w panelu (Prompty). |
-| 3 | Modele Gemini | Nazwy (`gemini-flash-latest`, `gemini-embedding-001`) zmieniają się w czasie — gdy Google je wycofa, zmień je w `.env` lub w panelu. Brak modelu embeddingów nie psuje działania (wyszukiwanie przechodzi na leksykalne). |
+| 3 | Modele OpenRouter | Nazwy modeli (`nvidia/nemotron-3-ultra-550b-a55b`, `openai/text-embedding-3-small`) zmieniają się w czasie — gdy dostawca je wycofa, zmień je w `.env` lub w panelu. Wywołania są płatne według cennika OpenRouter — pilnuj salda i dziennego limitu zapytań w panelu. Brak modelu embeddingów nie psuje działania (wyszukiwanie przechodzi na leksykalne). |
 | 4 | „Pracownia pamięci” `sc2` | `wait 1.5`, `typing`, `rewrite`, `start 20` zinterpretowano jako: wskaźnik „Asystent pisze…”, przeformułowanie zapytania na podstawie slotów i ostatniego tematu oraz okno 20 ostatnich wiadomości. Sztucznego opóźnienia 1,5 s **nie** dodano (pogarszałoby czas odpowiedzi). |
 | 5 | Kontakt | Adres z Waszych plików (`rejestracja.pomoc@urzad.example.pl`) jest tymczasowy — zmień go w panelu lub w `.env`. |
 | 6 | Zakres | Poza zakresem (wymaga integracji): podgląd wolnych terminów i statusu sprawy na żywo (US_004, US_020 — asystent mówi, że nie ma dostępu) oraz wspólny magazyn sesji (ADR-004, „proponowana”). |
 
-### Wiedza ogólna Gemini (nowe) — zmiana względem ADR-002
+### Wiedza ogólna modelu (nowe) — zmiana względem ADR-002
 
 ADR-002 mówił „odpowiedzi tylko z bazy wiedzy”. Teraz, gdy w bazie nie ma odpowiedzi, a pytanie dotyczy formalności związanych z pojazdem,
-asystent korzysta z wiedzy ogólnej Gemini. Przyjęto następujące zabezpieczenia:
+asystent korzysta z wiedzy ogólnej modelu. Przyjęto następujące zabezpieczenia:
 
 * odpowiedź jest **wyraźnie oznaczona** jako spoza zatwierdzonej bazy i nie ma przypisanych źródeł z bazy,
 * **kwoty i stawki (zł, %) są blokowane** — odpowiedź z modelu nie może ich podać, bo nie da się ich zweryfikować,

@@ -1,4 +1,4 @@
-"""Ustawienia: stan połączenia z Gemini (bez ujawniania klucza), parametry działania, limity, kontakt."""
+"""Ustawienia: stan połączenia z OpenRouter (bez ujawniania klucza), parametry działania, limity, kontakt."""
 from __future__ import annotations
 
 import os
@@ -6,21 +6,21 @@ import os
 import streamlit as st
 
 from chatbot import auth
-from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, gemini_api_key, gemini_api_key_source, gemini_base_url, secrets_status
+from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, openrouter_api_key, openrouter_api_key_source, openrouter_base_url, secrets_status
 from chatbot.llm import get_client
 
 
 def render(storage, pl, rt) -> None:
-    st.subheader("Połączenie z Gemini")
-    key_set = bool(gemini_api_key())
+    st.subheader("Połączenie z OpenRouter")
+    key_set = bool(openrouter_api_key())
     c1, c2, c3 = st.columns(3)
-    c1.metric("Klucz API", f"ustawiony ({gemini_api_key_source()})" if key_set else "BRAK")
+    c1.metric("Klucz API", f"ustawiony ({openrouter_api_key_source()})" if key_set else "BRAK")
     c2.metric("Model", rt["model"])
-    c3.metric("Własny adres API", "tak" if gemini_base_url() else "nie")
+    c3.metric("Własny adres API", "tak" if openrouter_base_url() else "nie")
     if not key_set:
-        st.warning("Nie znaleziono klucza GEMINI_API_KEY – asystent działa w trybie bez modelu (szablony + najbliższa zatwierdzona informacja). "
-                   "Wpisz go w pliku `.env` (lokalnie) albo w sekretach Streamlit (Streamlit Cloud: Settings → Secrets, jako `GEMINI_API_KEY = \"…\"`) "
-                   "i uruchom aplikację ponownie. Klucz utworzysz na https://aistudio.google.com/apikey.",
+        st.warning("Nie znaleziono klucza OPENROUTER_API_KEY – asystent działa w trybie bez modelu (szablony + najbliższa zatwierdzona informacja). "
+                   "Wpisz go w pliku `.env` (lokalnie) albo w sekretach Streamlit (Streamlit Cloud: Settings → Secrets, jako `OPENROUTER_API_KEY = \"…\"`) "
+                   "i uruchom aplikację ponownie. Klucz utworzysz na https://openrouter.ai/keys.",
                    icon=":material/key_off:")
     with st.expander("Diagnostyka kluczy (pokazuje tylko nazwy, nigdy wartości)", expanded=not key_set):
         d = secrets_status()
@@ -28,7 +28,7 @@ def render(storage, pl, rt) -> None:
             st.write("Odczyt sekretów Streamlit jest wyłączony (tryb testowy).")
         elif d["error"]:
             st.error(f"Sekretów Streamlit nie udało się wczytać: `{d['error']}`", icon=":material/error:")
-            st.markdown("Najczęstsze przyczyny: wartość **bez cudzysłowu** (poprawnie: `GEMINI_API_KEY = \"wartość\"`), cudzysłowy typograficzne („ ”) "
+            st.markdown("Najczęstsze przyczyny: wartość **bez cudzysłowu** (poprawnie: `OPENROUTER_API_KEY = \"wartość\"`), cudzysłowy typograficzne („ ”) "
                         "zamiast prostych (\"), dwie linie sklejone w jedną albo brak pliku (Streamlit Cloud: *Manage app → Settings → Secrets*).")
         else:
             st.write("Sekrety Streamlit: **wczytane**.")
@@ -36,25 +36,25 @@ def render(storage, pl, rt) -> None:
             for sec, keys in d["sections"].items():
                 st.write(f"Sekcja `[{sec}]`: " + (", ".join(f"`{k}`" for k in keys) or "pusta"))
             if d["found_path"]:
-                st.success(f"Klucz Gemini znaleziony pod nazwą `{d['found_path']}` (długość {d['found_len']} znaków).")
+                st.success(f"Klucz OpenRouter znaleziony pod nazwą `{d['found_path']}` (długość {d['found_len']} znaków).")
             else:
-                st.warning("W sekretach nie ma klucza Gemini. Oczekiwana nazwa: `GEMINI_API_KEY` (na najwyższym poziomie pliku, poza sekcjami `[...]`).")
+                st.warning("W sekretach nie ma klucza OpenRouter. Oczekiwana nazwa: `OPENROUTER_API_KEY` (na najwyższym poziomie pliku, poza sekcjami `[...]`).")
                 if d["suspects"]:
                     st.write("Podobne nazwy, których aplikacja nie rozpoznała: " + ", ".join(f"`{n}`" for n in d["suspects"]))
         st.caption("Po zmianie sekretów zrestartuj aplikację (Streamlit Cloud: *Manage app → Reboot app*). Zmienna środowiskowa ma pierwszeństwo przed sekretami.")
-    if st.button("Testuj połączenie z Gemini", disabled=not key_set, icon=":material/network_check:"):
+    if st.button("Testuj połączenie z OpenRouter", disabled=not key_set, icon=":material/network_check:"):
         with st.spinner("Wysyłam krótkie zapytanie…"):
             ok, ms, detail = get_client().ping(rt["model"], timeout_s=float(rt["llm_timeout_s"]))
         (st.success if ok else st.error)(f"{'Połączono' if ok else 'Błąd'} ({ms} ms): {detail}")
         if not ok and detail.startswith(("server", "quota")):
-            st.info("To **nie jest błąd konfiguracji**: klucz i model są poprawne, ale Google chwilowo odrzuca zapytania (przeciążenie lub limit zapytań). "
-                    "Aplikacja próbuje wtedy automatycznie innego dostępnego modelu (np. wariantu „lite”); jeśli i on jest przeciążony, "
-                    "użytkownik dostaje komunikat awaryjny z kontaktem. Spróbuj ponownie za kilka minut. Przy limicie (quota) sprawdź też "
-                    "plan i limity klucza w Google AI Studio.", icon=":material/info:")
+            st.info("To **nie jest błąd konfiguracji**: klucz i model są poprawne, ale dostawca modelu lub OpenRouter chwilowo odrzuca zapytania (przeciążenie, limit zapytań albo brak środków na koncie). "
+                    "Aplikacja próbuje wtedy automatycznie modelu zapasowego (ustawienie „Model zapasowy”); jeśli i on jest przeciążony, "
+                    "użytkownik dostaje komunikat awaryjny z kontaktem. Spróbuj ponownie za kilka minut. Przy błędzie quota sprawdź też "
+                    "saldo i limity klucza na https://openrouter.ai/credits.", icon=":material/info:")
         elif not ok and detail.startswith("auth"):
-            st.info("Google odrzucił klucz: sprawdź, czy jest aktualny (nie został unieważniony) i czy to klucz do Gemini API z https://aistudio.google.com/apikey.",
+            st.info("OpenRouter odrzucił klucz: sprawdź, czy jest aktualny (nie został usunięty) i czy to klucz z https://openrouter.ai/keys.",
                     icon=":material/key:")
-        storage.audit("gemini.ping", f"{'ok' if ok else 'błąd'}: {detail[:120]}")
+        storage.audit("llm.ping", f"{'ok' if ok else 'błąd'}: {detail[:120]}")
     st.caption("Klucz API jest odczytywany wyłącznie z pliku .env / zmiennych środowiskowych albo z sekretów Streamlit i nigdy nie jest zapisywany w bazie ani pokazywany w panelu.")
 
     st.subheader("Bezpieczeństwo panelu")

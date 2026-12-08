@@ -22,7 +22,7 @@ if not auth.is_configured():
                 "`python scripts/hash_password.py`) i uruchom aplikację ponownie.")
     _diag = config.secrets_status()
     if _diag["error"] and not _diag["error"].startswith("No secrets"):
-        st.warning("Sekrety Streamlit istnieją, ale **nie udało się ich wczytać** — wartości nie zostały odczytane (hasło i klucz Gemini też). "
+        st.warning("Sekrety Streamlit istnieją, ale **nie udało się ich wczytać** — wartości nie zostały odczytane (hasło i klucz OpenRouter też). "
                    f"Szczegóły: `{_diag['error']}`. Najczęstsza przyczyna: wartość bez cudzysłowu (poprawnie: `NAZWA = \"wartość\"`) "
                    "albo cudzysłowy typograficzne („ ”) z edytora tekstu zamiast prostych (\").", icon=":material/error:")
     st.stop()
