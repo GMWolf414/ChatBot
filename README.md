@@ -74,7 +74,7 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 |---|---|
 | `GEMINI_API_KEY` | klucz API Gemini (puste = tryb bez modelu) |
 | `GEMINI_MODEL` | domyślnie `gemini-flash-latest` (alias aktualnego modelu Flash); można wpisać konkretną wersję, np. `gemini-2.5-flash` |
-| `GEMINI_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd |
+| `GEMINI_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd. Puste = przy przeciążeniu (503) lub limicie (429) aplikacja sama wybiera inny dostępny model (najpierw wariant „lite”) |
 | `GEMINI_EMBEDDING_MODEL` | domyślnie `gemini-embedding-001` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
 | `GEMINI_API_VERSION` | wersja API, domyślnie `v1beta` (SDK `google-genai` 3.x domyślnie używa `v1`, gdzie aliasy typu `gemini-flash-latest` nie istnieją → błąd 404). Gdy skonfigurowany model nie istnieje, aplikacja sama wybiera najnowszy dostępny model Flash |
 | `GEMINI_BASE_URL` | opcjonalny własny adres API (np. serwer pośredniczący / testowy) |

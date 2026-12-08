@@ -46,6 +46,14 @@ def render(storage, pl, rt) -> None:
         with st.spinner("Wysyłam krótkie zapytanie…"):
             ok, ms, detail = get_client().ping(rt["model"], timeout_s=float(rt["llm_timeout_s"]))
         (st.success if ok else st.error)(f"{'Połączono' if ok else 'Błąd'} ({ms} ms): {detail}")
+        if not ok and detail.startswith(("server", "quota")):
+            st.info("To **nie jest błąd konfiguracji**: klucz i model są poprawne, ale Google chwilowo odrzuca zapytania (przeciążenie lub limit zapytań). "
+                    "Aplikacja próbuje wtedy automatycznie innego dostępnego modelu (np. wariantu „lite”); jeśli i on jest przeciążony, "
+                    "użytkownik dostaje komunikat awaryjny z kontaktem. Spróbuj ponownie za kilka minut. Przy limicie (quota) sprawdź też "
+                    "plan i limity klucza w Google AI Studio.", icon=":material/info:")
+        elif not ok and detail.startswith("auth"):
+            st.info("Google odrzucił klucz: sprawdź, czy jest aktualny (nie został unieważniony) i czy to klucz do Gemini API z https://aistudio.google.com/apikey.",
+                    icon=":material/key:")
         storage.audit("gemini.ping", f"{'ok' if ok else 'błąd'}: {detail[:120]}")
     st.caption("Klucz API jest odczytywany wyłącznie z pliku .env / zmiennych środowiskowych albo z sekretów Streamlit i nigdy nie jest zapisywany w bazie ani pokazywany w panelu.")
 

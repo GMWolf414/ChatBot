@@ -72,13 +72,13 @@ class GeminiClient:
             kw["api_version"] = api_version
         self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(**kw))
         self._variant_ok: dict[str, int] = {}  # model -> indeks działającego wariantu „myślenia”
-        self._discovered: tuple[float, str] | None = None  # (kiedy, nazwa) – model wybrany z listy dostępnych
+        self._discovered: tuple[float, tuple[list[str], list[str]]] | None = None  # (kiedy, (flash, lite)) – katalog dostępnych modeli
 
     # ------------------------------------------------------------------ wykrywanie dostępnego modelu
     _SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "preview", "exp", "thinking", "8b", "vision", "robotics", "computer", "learnlm")
 
-    def discover_model(self, timeout_s: float = 8) -> str:
-        """Wybiera najnowszy dostępny model Flash obsługujący generateContent (gdy skonfigurowana nazwa nie istnieje)."""
+    def _catalog(self, timeout_s: float = 8) -> tuple[list[str], list[str]]:
+        """(flash, lite): dostępne modele Gemini Flash obsługujące generateContent, od najnowszych. Wynik jest pamiętany godzinę."""
         if self._discovered and time.time() - self._discovered[0] < 3600:
             return self._discovered[1]
         result: dict = {}
@@ -90,7 +90,7 @@ class GeminiClient:
                     actions = getattr(m, "supported_actions", None) or []
                     name = (getattr(m, "name", "") or "").removeprefix("models/")
                     if "generateContent" in actions and name.startswith("gemini-") and "flash" in name \
-                            and not any(x in name for x in self._SKIP):
+                            and not any(x in name for x in self._SKIP if x != "lite"):
                         names.append(name)
                 result["names"] = names
             except Exception as e:  # noqa: BLE001
@@ -99,15 +99,31 @@ class GeminiClient:
         th = threading.Thread(target=run, daemon=True)
         th.start()
         th.join(timeout_s)
-        names = result.get("names") or []
+        names = result.get("names")
+        if names is None:                       # błąd lub przekroczony czas: nie zapamiętujemy, spróbujemy przy następnym razie
+            return [], []
 
         def version(n: str) -> tuple:
             m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
             return (float(m.group(1)) if m else 0.0, -len(n))
 
-        best = max(names, key=version) if names else ""
-        self._discovered = (time.time(), best)
-        return best
+        flash = sorted([n for n in names if "lite" not in n], key=version, reverse=True)
+        lite = sorted([n for n in names if "lite" in n], key=version, reverse=True)
+        self._discovered = (time.time(), (flash, lite))
+        return flash, lite
+
+    def discover_model(self, timeout_s: float = 8) -> str:
+        """Najnowszy dostępny model Flash (gdy skonfigurowana nazwa nie istnieje)."""
+        flash, lite = self._catalog(timeout_s)
+        return (flash or lite or [""])[0]
+
+    def discover_fallback(self, exclude: str, timeout_s: float = 8) -> str:
+        """Model zapasowy na czas przeciążenia: najpierw lżejsze warianty „lite” (osobna pula), potem starsze Flashe; nigdy `exclude`."""
+        flash, lite = self._catalog(timeout_s)
+        for name in lite + flash:
+            if name != exclude and name != exclude.removeprefix("models/"):
+                return name
+        return ""
 
     # ------------------------------------------------------------------ konfiguracja
     def _thinking_variants(self, model: str) -> list:
@@ -142,6 +158,7 @@ class GeminiClient:
         deadline = time.time() + max(timeout_s * 3, 45)       # twardy limit całego strumienia
         first_deadline = time.time() + timeout_s              # NFR: odpowiedź modelu (lub komunikat awaryjny) w ≤ timeout_s
         discovery_tried = False
+        fallback_tried = False
         for m in models:
             for attempt in range(2):
                 try:
@@ -163,6 +180,12 @@ class GeminiClient:
                     if e.kind in ("quota", "server") and attempt == 0 and time.time() + 1 < first_deadline:
                         time.sleep(0.8)
                         continue
+                    if e.kind in ("quota", "server") and not fallback_tried and len(models) == 1 and time.time() + 2 < first_deadline:
+                        fallback_tried = True        # model przeciążony, a zapasowego nie skonfigurowano → weź inny dostępny model
+                        alt = self.discover_fallback(m, timeout_s=max(1.0, min(6.0, first_deadline - time.time() - 1)))
+                        if alt:
+                            info.errors.append(f"model {m} przeciążony, próbuję {alt}")
+                            models.append(alt)
                     break  # następny model (zapasowy)
         raise last or LLMError("unknown", "brak odpowiedzi")
 
