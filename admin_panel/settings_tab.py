@@ -6,7 +6,7 @@ import os
 import streamlit as st
 
 from chatbot import auth
-from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, gemini_api_key, gemini_api_key_source, gemini_base_url
+from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, gemini_api_key, gemini_api_key_source, gemini_base_url, secrets_status
 from chatbot.llm import get_client
 
 
@@ -22,6 +22,26 @@ def render(storage, pl, rt) -> None:
                    "Wpisz go w pliku `.env` (lokalnie) albo w sekretach Streamlit (Streamlit Cloud: Settings → Secrets, jako `GEMINI_API_KEY = \"…\"`) "
                    "i uruchom aplikację ponownie. Klucz utworzysz na https://aistudio.google.com/apikey.",
                    icon=":material/key_off:")
+    with st.expander("Diagnostyka kluczy (pokazuje tylko nazwy, nigdy wartości)", expanded=not key_set):
+        d = secrets_status()
+        if not d["enabled"]:
+            st.write("Odczyt sekretów Streamlit jest wyłączony (tryb testowy).")
+        elif d["error"]:
+            st.error(f"Sekretów Streamlit nie udało się wczytać: `{d['error']}`", icon=":material/error:")
+            st.markdown("Najczęstsze przyczyny: wartość **bez cudzysłowu** (poprawnie: `GEMINI_API_KEY = \"wartość\"`), cudzysłowy typograficzne („ ”) "
+                        "zamiast prostych (\"), dwie linie sklejone w jedną albo brak pliku (Streamlit Cloud: *Manage app → Settings → Secrets*).")
+        else:
+            st.write("Sekrety Streamlit: **wczytane**.")
+            st.write("Nazwy na najwyższym poziomie: " + (", ".join(f"`{n}`" for n in d["names"]) or "brak"))
+            for sec, keys in d["sections"].items():
+                st.write(f"Sekcja `[{sec}]`: " + (", ".join(f"`{k}`" for k in keys) or "pusta"))
+            if d["found_path"]:
+                st.success(f"Klucz Gemini znaleziony pod nazwą `{d['found_path']}` (długość {d['found_len']} znaków).")
+            else:
+                st.warning("W sekretach nie ma klucza Gemini. Oczekiwana nazwa: `GEMINI_API_KEY` (na najwyższym poziomie pliku, poza sekcjami `[...]`).")
+                if d["suspects"]:
+                    st.write("Podobne nazwy, których aplikacja nie rozpoznała: " + ", ".join(f"`{n}`" for n in d["suspects"]))
+        st.caption("Po zmianie sekretów zrestartuj aplikację (Streamlit Cloud: *Manage app → Reboot app*). Zmienna środowiskowa ma pierwszeństwo przed sekretami.")
     if st.button("Testuj połączenie z Gemini", disabled=not key_set, icon=":material/network_check:"):
         with st.spinner("Wysyłam krótkie zapytanie…"):
             ok, ms, detail = get_client().ping(rt["model"], timeout_s=float(rt["llm_timeout_s"]))

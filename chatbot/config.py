@@ -7,6 +7,7 @@ Pozostałe ustawienia mają wartości domyślne poniżej i mogą być zmieniane 
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,41 +27,82 @@ TIMEZONE = "Europe/Warsaw"
 _PLACEHOLDERS = {"", "twoj_klucz", "twój_klucz", "your_key", "your_api_key", "wpisz_klucz", "changeme", "zmien_mnie"}
 
 
-# Dodatkowe nazwy, pod którymi sekret może leżeć w st.secrets (porównanie bez względu na wielkość liter, także wewnątrz sekcji [tabel]).
+# Dodatkowe nazwy, pod którymi sekret może leżeć w st.secrets. Nazwy porównujemy „luźno” (bez wielkości liter i znaków innych niż litery/cyfry:
+# GEMINI_API_KEY = gemini-api-key = Gemini API Key), także wewnątrz sekcji [tabel].
 _SECRET_ALIASES = {
-    "GEMINI_API_KEY": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GOOGLE_GENAI_API_KEY"),
+    "GEMINI_API_KEY": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GOOGLE_GENAI_API_KEY", "GENAI_API_KEY"),
 }
+# Klucz o ogólnej nazwie (api_key, key, token) jest akceptowany, gdy leży w sekcji o nazwie zawierającej gemini/google/genai: [gemini] api_key = "…"
+_SECTION_RULES = {"GEMINI_API_KEY": (("gemini", "google", "genai"), ("apikey", "key", "token"))}
 
 
-def _find_in_mapping(node, names: tuple[str, ...], depth: int = 0) -> str:
-    """Szuka wartości o jednej z nazw `names` w (zagnieżdżonym do 2 poziomów) słowniku sekretów Streamlit."""
+def _norm(name) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def _locate(node, name: str, depth: int = 0, path: str = "", in_section: bool = False) -> tuple[str, str]:
+    """Szuka sekretu `name` w (zagnieżdżonym do 2 poziomów) słowniku sekretów Streamlit. Zwraca (ścieżka, wartość) albo ("", "")."""
     try:
         items = list(node.items())
     except Exception:
-        return ""
-    wanted = {n.lower() for n in names}
-    for k, v in items:
-        if str(k).lower() in wanted and not hasattr(v, "items") and str(v).strip():
-            return str(v)
+        return "", ""
+    wanted = {_norm(n) for n in _SECRET_ALIASES.get(name, (name,))}
+    hints, generic = _SECTION_RULES.get(name, ((), ()))
+    scalars = [(k, v) for k, v in items if not hasattr(v, "items") and str(v).strip()]
+    for accept in (wanted, generic if in_section else ()):      # dokładna nazwa ma pierwszeństwo przed nazwą ogólną w sekcji [gemini]
+        for k, v in scalars:
+            if _norm(k) in accept:
+                return (f"{path}.{k}" if path else str(k)), str(v)
     if depth < 2:
-        for _, v in items:
+        for k, v in items:
             if hasattr(v, "items"):
-                found = _find_in_mapping(v, names, depth + 1)
-                if found:
-                    return found
-    return ""
+                hit = _locate(v, name, depth + 1, f"{path}.{k}" if path else str(k), in_section or any(h in _norm(k) for h in hints))
+                if hit[1]:
+                    return hit
+    return "", ""
+
+
+def _secrets_enabled() -> bool:
+    # testy są hermetyczne: prawdziwe sekrety Streamlit (~/.streamlit/secrets.toml) ich nie dotyczą
+    return not (os.getenv("CHATBOT_NO_DOTENV") and not os.getenv("CHATBOT_TEST_SECRETS"))
 
 
 def _streamlit_secret(name: str) -> str:
-    # testy są hermetyczne: prawdziwe sekrety Streamlit (~/.streamlit/secrets.toml) ich nie dotyczą
-    if os.getenv("CHATBOT_NO_DOTENV") and not os.getenv("CHATBOT_TEST_SECRETS"):
+    if not _secrets_enabled():
         return ""
-    try:  # st.secrets rzuca wyjątek, gdy nie ma pliku secrets.toml
+    try:  # st.secrets rzuca wyjątek, gdy nie ma pliku secrets.toml lub jest uszkodzony
         import streamlit as st
 
-        return _find_in_mapping(st.secrets, _SECRET_ALIASES.get(name, (name,)))
+        return _locate(st.secrets, name)[1]
     except Exception:
         return ""
+
+
+def secrets_status(name: str = "GEMINI_API_KEY") -> dict:
+    """Diagnostyka sekretów Streamlit dla panelu: czy plik się wczytał, jakie NAZWY kluczy widzi aplikacja i czy znalazła `name`.
+    Nigdy nie zwraca wartości (tylko długość znalezionego klucza)."""
+    out = {"enabled": _secrets_enabled(), "loaded": False, "error": "", "names": [], "sections": {}, "found_path": "", "found_len": 0, "suspects": []}
+    if not out["enabled"]:
+        return out
+    try:
+        import streamlit as st
+
+        sec = st.secrets
+        for k in list(sec):
+            v = sec[k]
+            if hasattr(v, "items"):
+                out["sections"][str(k)] = [str(x) for x in v.keys()]
+            else:
+                out["names"].append(str(k))
+        out["loaded"] = True
+        out["found_path"], val = _locate(sec, name)
+        out["found_len"] = len(val.strip().strip('"').strip("'"))
+        flat = out["names"] + [f"{s}.{x}" for s, xs in out["sections"].items() for x in xs]
+        out["suspects"] = [x for x in flat if x != out["found_path"] and re.search(r"gemini|google|genai|api|key|klucz", x, re.I)]
+    except Exception as e:  # noqa: BLE001
+        msg = re.sub(r"secrets file at \S+?:", "secrets file:", str(e))
+        out["error"] = msg[:240]
+    return out
 
 
 def get_secret(name: str, default: str = "") -> str:
