@@ -28,7 +28,8 @@ def test_ungrounded_vehicle_question_goes_to_general_mode(llm_pipeline, fake_llm
 
 
 def test_general_mode_off_topic_marker_gives_no_info(llm_pipeline):
-    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __OFFTOPIC__")
+    """Pytanie tylko „w okolicy tematu” (bez słów o pojeździe): model może je uznać za nie na temat."""
+    rep, events, _ = ask(llm_pipeline, "Gdzie jest urząd? __NOKB__ __OFFTOPIC__")
     assert rep.route == "template" and "general_off_topic" in rep.flags and "wykracza poza zakres" in rep.text
     assert "Uwaga:" not in rep.text
 
@@ -44,12 +45,12 @@ def test_off_topic_questions_never_reach_general_mode(llm_pipeline, fake_llm, q)
 
 def test_general_mode_blocks_invented_amounts(llm_pipeline):
     rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __HALLUC__")
-    assert rep.route in ("guard", "no_info") and "250" not in rep.text
+    assert rep.route == "fallback" and "250" not in rep.text
 
 
 def test_general_mode_blocks_prompt_leak(llm_pipeline):
     rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __LEAK__")
-    assert rep.route == "guard" and "Rola i zadanie" not in rep.text
+    assert rep.route == "fallback" and "Rola i zadanie" not in rep.text
 
 
 def test_general_mode_can_be_switched_off(llm_pipeline, storage):
@@ -129,7 +130,7 @@ def test_off_topic_gets_clear_cannot_help_message_in_every_mode(llm_pipeline, st
 
 
 def test_model_flagged_off_topic_in_general_mode_says_out_of_scope(llm_pipeline):
-    rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __OFFTOPIC__")
+    rep, _, _ = ask(llm_pipeline, "Gdzie jest urząd? __NOKB__ __OFFTOPIC__")
     assert "general_off_topic" in rep.flags and "wykracza poza zakres" in rep.text and "Uwaga:" not in rep.text
 
 
@@ -147,3 +148,41 @@ def test_amount_given_by_the_user_is_not_removed(llm_pipeline):
 
     res = check_output("Przy cenie 20 000 zł obowiązują formalności. Opłata to 999 zł.", [], "Kupiłem auto za 20 000 zł", numbers="money_redact")
     assert res.ok and "20 000 zł" in res.text and "999" not in res.text
+
+
+ON_TOPIC_NOT_IN_KB = ["Jak wyrejestrować samochód po sprzedaży?", "Co z tablicami po sprzedaży auta?", "Czy muszę zawiadomić urząd o zbyciu pojazdu?",
+                      "Jak wyrejestrować auto, które oddaję na złom?", "Czy mogę czasowo wycofać pojazd z ruchu?", "Jak zarejestrować przyczepkę?"]
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "llm"])
+@pytest.mark.parametrize("q", ON_TOPIC_NOT_IN_KB)
+def test_on_topic_question_missing_in_kb_always_goes_to_model(llm_pipeline, storage, fake_llm, mode, q):
+    storage.set_setting("response_mode", mode)
+    rep, _, _ = ask(llm_pipeline, q + " __NOKB__")
+    assert rep.route == "llm_general", (q, rep.route, rep.flags)
+    assert "wykracza poza zakres" not in rep.text and "nie ma tej informacji" not in rep.text.lower()
+
+
+def test_on_topic_prompt_forbids_refusal_and_off_topic_prompt_allows_it(llm_pipeline, fake_llm):
+    ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__")
+    general = [r for r in fake_llm.requests if r["path"].endswith("/chat/completions") and "(tryb wiedzy ogólnej)" in r["body"]["messages"][0]["content"]]
+    assert "ZAWSZE odpowiedz" in general[-1]["body"]["messages"][0]["content"]
+    assert "[[POZA_ZAKRESEM]]" not in general[-1]["body"]["messages"][0]["content"]
+
+
+def test_model_refusal_on_topic_is_ignored_retried_and_never_shows_out_of_scope(llm_pipeline, fake_llm):
+    """Model odmawia mimo polecenia „zawsze odpowiedz”: ponawiamy raz, a potem komunikat techniczny – NIGDY „poza zakresem”."""
+    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__ __REFUSE__")
+    assert rep.route == "fallback" and "wykracza poza zakres" not in rep.text and "[[" not in rep.text
+    assert len([r for r in fake_llm.requests if "messages" in r["body"] and "(tryb wiedzy ogólnej)" in r["body"]["messages"][0]["content"]]) == 2
+
+
+def test_empty_first_attempt_is_retried_and_second_answer_is_shown(llm_pipeline):
+    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__ __RETRY__")
+    assert rep.route == "llm_general" and "wydziale komunikacji" in rep.text and "[[" not in rep.text
+
+
+def test_guard_failure_of_kb_answer_falls_through_to_general_answer_not_to_refusal(llm_pipeline):
+    """Odpowiedź z bazy z kwotą spoza bazy: zdanie z kwotą jest usuwane albo model odpowiada ponownie – bez „nie mogę pomóc”."""
+    rep, _, _ = ask(llm_pipeline, "Opłata za rejestrację __HALLUC__")
+    assert "wykracza poza zakres" not in rep.text and "nie ma tej informacji w zatwierdzonej" not in rep.text
