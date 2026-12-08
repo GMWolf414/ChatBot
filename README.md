@@ -213,25 +213,3 @@ asystent korzysta z wiedzy ogólnej modelu. Przyjęto następujące zabezpieczen
 * **kwoty i stawki (zł, %) są blokowane** — odpowiedź z modelu nie może ich podać, bo nie da się ich zweryfikować,
 * pytania niezwiązane z tematem (kod, wiersze, wiedza ogólna, wycena, OC, spory) dostają „nie mam informacji na ten temat”,
 * funkcję da się wyłączyć jednym ustawieniem bez zmiany kodu; ruch jest liczony do dziennego budżetu zapytań.
-
-**Do decyzji zespołu:** czy zaakceptować to odstępstwo od ADR-002 (i zaktualizować ADR), czy ograniczyć funkcję do trybu „podpowiedź dla pracownika”.
-Do czasu decyzji wymóg „odpowiedź tylko z bazy” jest spełniony wyłącznie dla ścieżek szablonowych i RAG.
-
-### Do uzupełnienia lub weryfikacji
-
-1. **Treści prawne i opłaty** w W1–W7 przepisano z Waszych plików — **nie zweryfikowano ich z oficjalnymi źródłami**. Przed wdrożeniem warto je sprawdzić i przedłużyć datę ważności.
-2. **Termin wyrejestrowania sprzedanego auta** (30 dni od zbycia, 90 dla przedsiębiorców) pochodzi z serwisów urzędowych i poradnikowych,
-   a nie z bazy W1–W7 — kalkulator pokazuje to w opisie. Zalecane: dodać go do bazy jako nowy fakt z źródłem (np. art. 79 Prawa o ruchu drogowym)
-   i zatwierdzić narzędzia w panelu. Wyrejestrowanie z innych powodów (demontaż, kradzież, wywóz za granicę) nie jest obsługiwane.
-3. **Zabezpieczenia przed obejściem** opierają się na wzorcach i prompcie — zalecany jest przegląd (red-teaming) przed publikacją i dopisywanie nowych
-   wzorców do `INJECTION` w miarę pojawiania się prób w zakładce „Rozmowy i dziennik”.
-4. **Stan sesji** jest w pamięci procesu Streamlit, a limity wiadomości dotyczą sesji — po odświeżeniu strony licznik się zeruje; łączny koszt chroni
-   dzienny limit zapytań do modelu.
-
-## Pomysły na dalszy rozwój
-
-* integracja z systemem kolejkowym urzędu i `info-car.pl` (US_004, US_019, US_020),
-* analiza opinii 👎 i automatyczne propozycje nowych faktów z pytań bez odpowiedzi,
-* wersja mówiona / większa czcionka dla osób starszych, tryb „po prostu powiedz co robić” (jeden następny krok),
-* import PDF do bazy wiedzy, harmonogram przeglądu źródeł z powiadomieniem e-mail,
-* ewaluacja odpowiedzi modelu drugim modelem (LLM-as-judge) w zakładce Testy.
