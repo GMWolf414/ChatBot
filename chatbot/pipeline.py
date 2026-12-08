@@ -380,8 +380,16 @@ class Pipeline:
         if not topics and s.pending and self._answers_pending(s.pending, a.entities):
             topics = [s.pending]
 
-        # --- tryb „tylko model”: wszystko poza zakresem techniczno-bezpieczeństwowym idzie przez RAG
+        # --- tryb „tylko model”: pytania w zakresie idą przez RAG; pytania spoza zakresu dostają ten sam komunikat co w trybie hybrydowym
         if mode == "llm" and llm_ok:
+            follow_up = bool(s.last_topic or s.pending or s.slots)
+            if (a.oos and not topics) or (not a.domain and not topics and not follow_up):
+                key = f"scope.{a.oos}" if a.oos else "scope.generic"
+                rep = self._safe_reply(key, rt, s, key, "template")
+                rep.quick_replies = MAIN_CHIPS[:4]
+                yield ("chunk", rep.text)
+                yield ("final", done(rep))
+                return
             yield from self._rag(a, s, rt, text, llm, t0)
             return
 
@@ -525,6 +533,15 @@ class Pipeline:
         yield ("replace" if replace else "chunk", rep.text)
         yield ("final", rep)
 
+    def _out_of_scope(self, s, rt, t0, flags, t_first=None, model="", replace=False) -> Iterator[tuple[str, object]]:
+        """Pytanie nie dotyczy funkcji asystenta: jasny komunikat „nie mogę w tym pomóc” + lista tematów, w których asystent pomaga."""
+        rep = self._safe_reply("scope.generic", rt, s, "scope.generic", "template", flags)
+        rep.quick_replies = MAIN_CHIPS[:4]
+        rep.t_first_ms, rep.model = t_first, model
+        rep.t_total_ms = int((time.time() - t0) * 1000)
+        yield ("replace" if replace else "chunk", rep.text)
+        yield ("final", rep)
+
     def _general_allowed(self, a: Analysis, rt: Runtime, llm) -> bool:
         """Czy wolno zapytać Gemini o wiedzę ogólną: włączone w ustawieniach, jest model, a pytanie dotyczy formalności pojazdu."""
         return bool(llm is not None and rt["general_llm_fallback"] and rt["response_mode"] != "templates"
@@ -573,7 +590,8 @@ class Pipeline:
 
         # model zgłosił brak odpowiedzi w zatwierdzonych informacjach → wiedza ogólna (jeśli wolno), inaczej „brak informacji”
         if gate.late_hit() == OFF_TOPIC:
-            yield from self._no_info(s, rt, t0, ["model_off_topic"], t_first, info.model, replace=gate.started)
+            self._bump(s, "event", "model_off_topic")
+            yield from self._out_of_scope(s, rt, t0, ["model_off_topic"], t_first, info.model, replace=gate.started)
             return
         if gate.late_hit() == NO_ANSWER:
             self._bump(s, "event", "model_no_answer")
@@ -672,9 +690,13 @@ class Pipeline:
             self._bump(s, "event", "general_llm_failed")
             yield from self._llm_failed(s, rt, e, t_first, info, t0)
             return
-        if gate.late_hit():
+        if gate.late_hit() == OFF_TOPIC:
             self._bump(s, "event", "general_off_topic")
-            yield from self._no_info(s, rt, t0, ["general_off_topic"], t_first, info.model, replace=shown)
+            yield from self._out_of_scope(s, rt, t0, ["general_off_topic"], t_first, info.model, replace=shown)
+            return
+        if gate.late_hit():
+            self._bump(s, "event", "general_no_answer")
+            yield from self._no_info(s, rt, t0, ["general_no_answer"], t_first, info.model, replace=shown)
             return
 
         domains = {rt["official_url"].split("//")[-1].split("/")[0].removeprefix("www.")} if rt["official_url"] else set()
