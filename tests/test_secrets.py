@@ -22,7 +22,8 @@ def test_top_level_key(secrets):
 
 
 @pytest.mark.parametrize("d", [{"gemini_api_key": "k1"}, {"GOOGLE_API_KEY": "k1"}, {"gemini": {"api_key": "x", "GEMINI_API_KEY": "k1"}},
-                               {"general": {"nested": {"Gemini_Api_Key": "k1"}}}])
+                               {"general": {"nested": {"Gemini_Api_Key": "k1"}}}, {"gemini": {"api_key": "k1"}}, {"Google": {"KEY": "k1"}},
+                               {"gemini-api-key": "k1"}, {"Gemini API Key": "k1"}])
 def test_other_names_case_and_sections(secrets, d):
     secrets(d)
     assert config.gemini_api_key() == "k1"
@@ -44,4 +45,27 @@ def test_environment_takes_precedence(secrets, monkeypatch):
 def test_hermetic_by_default(monkeypatch):
     monkeypatch.delenv("CHATBOT_TEST_SECRETS", raising=False)
     monkeypatch.setattr(st, "secrets", {"GEMINI_API_KEY": "leak"}, raising=False)
+    assert config.gemini_api_key() == ""
+
+
+def test_generic_key_name_outside_gemini_section_is_not_accepted(secrets):
+    secrets({"stripe": {"api_key": "sk_live_nope"}, "api_key": "nope"})
+    assert config.gemini_api_key() == ""
+
+
+def test_status_lists_names_but_never_values(secrets):
+    secrets({"GEMINI_API_KEY": "SECRET-VALUE-123", "ADMIN_PASSWORD": "pw", "gemini": {"model": "m"}, "stripe_key": "z"})
+    d = config.secrets_status()
+    assert d["loaded"] and d["found_path"] == "GEMINI_API_KEY" and d["found_len"] == len("SECRET-VALUE-123")
+    assert "SECRET-VALUE-123" not in str(d) and "pw" not in str(d["names"]) and d["sections"] == {"gemini": ["model"]}
+    assert "stripe_key" in d["suspects"]
+
+
+def test_status_reports_parse_error_without_path(secrets):
+    class Broken:
+        def __iter__(self):
+            raise Exception("Error parsing secrets file at /home/appuser/.streamlit/secrets.toml: Invalid value (at line 1, column 18)")
+    secrets(Broken())
+    d = config.secrets_status()
+    assert not d["loaded"] and "Invalid value (at line 1, column 18)" in d["error"] and "/home/appuser" not in d["error"]
     assert config.gemini_api_key() == ""

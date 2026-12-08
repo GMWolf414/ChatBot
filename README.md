@@ -34,7 +34,7 @@ ADMIN_PASSWORD_HASH = "…"
 ```
 
 Zmienna środowiskowa / `.env` ma pierwszeństwo przed sekretami. Klucz może leżeć też w sekcji (np. `[gemini]` → `api_key`) albo pod nazwą
-`GOOGLE_API_KEY`. Skąd pochodzi klucz, zobaczysz w panelu: **Ustawienia → Połączenie z Gemini** (sama wartość nigdy nie jest pokazywana).
+`GOOGLE_API_KEY`. Nazwy są porównywane „luźno” (`gemini-api-key`, `Gemini API Key` też zadziałają). Jeśli klucz nie jest widoczny, otwórz **Panel administratora → Ustawienia → Połączenie z Gemini → Diagnostyka kluczy**: pokazuje, czy plik sekretów się wczytał (błąd TOML, np. wartość bez cudzysłowu, jest podawany z numerem linii), jakie *nazwy* kluczy aplikacja widzi i pod którą znalazła klucz. Wartości nigdy nie są wyświetlane.
 
 **2. Zainstaluj zależności i uruchom**
 

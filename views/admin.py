@@ -6,7 +6,7 @@ import time
 import streamlit as st
 
 from admin_panel import conversations_tab, kb_tab, prompts_tab, settings_tab, stats, templates_tab, tests_tab
-from chatbot import auth
+from chatbot import auth, config
 from chatbot.services import get_pipeline, get_storage
 
 storage = get_storage()
@@ -17,9 +17,14 @@ st.markdown('<style>[data-testid="stMainBlockContainer"]{max-width:1240px}</styl
 st.title("Panel administratora")
 
 if not auth.is_configured():
-    st.error("Panel jest wyłączony, bo w pliku `.env` nie ustawiono hasła administratora.", icon=":material/lock:")
-    st.markdown("Skopiuj `.env.example` do `.env`, ustaw `ADMIN_PASSWORD` (lub bezpieczniej `ADMIN_PASSWORD_HASH` – "
+    st.error("Panel jest wyłączony, bo nie ustawiono hasła administratora (w pliku `.env` ani w sekretach Streamlit).", icon=":material/lock:")
+    st.markdown("Skopiuj `.env.example` do `.env` (lub wpisz w sekretach Streamlit) `ADMIN_PASSWORD` (lub bezpieczniej `ADMIN_PASSWORD_HASH` – "
                 "`python scripts/hash_password.py`) i uruchom aplikację ponownie.")
+    _diag = config.secrets_status()
+    if _diag["error"] and not _diag["error"].startswith("No secrets"):
+        st.warning("Sekrety Streamlit istnieją, ale **nie udało się ich wczytać** — wartości nie zostały odczytane (hasło i klucz Gemini też). "
+                   f"Szczegóły: `{_diag['error']}`. Najczęstsza przyczyna: wartość bez cudzysłowu (poprawnie: `NAZWA = \"wartość\"`) "
+                   "albo cudzysłowy typograficzne („ ”) z edytora tekstu zamiast prostych (\").", icon=":material/error:")
     st.stop()
 
 now = time.time()
