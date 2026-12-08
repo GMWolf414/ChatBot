@@ -131,3 +131,19 @@ def test_off_topic_gets_clear_cannot_help_message_in_every_mode(llm_pipeline, st
 def test_model_flagged_off_topic_in_general_mode_says_out_of_scope(llm_pipeline):
     rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __OFFTOPIC__")
     assert "general_off_topic" in rep.flags and "wykracza poza zakres" in rep.text and "Uwaga:" not in rep.text
+
+
+def test_general_mode_drops_only_sentences_with_unknown_amounts(llm_pipeline):
+    """Wcześniej cała odpowiedź zamieniała się na „brak informacji”, gdy model wspomniał o kwocie – teraz znika tylko to zdanie."""
+    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__ __MONEYMIX__")
+    assert rep.route == "llm_general" and "180" not in rep.text and "zł" not in rep.text
+    assert "wydziale komunikacji" in rep.text and "w ciągu 30 dni od sprzedaży" in rep.text and rep.text.startswith("**Uwaga:**")
+    assert any("usunięto zdania z kwotami" in f for f in rep.flags)
+    assert rep.text.count("\n- ") == 2                                                    # lista zachowana
+
+
+def test_amount_given_by_the_user_is_not_removed(llm_pipeline):
+    from chatbot.guardrails import check_output
+
+    res = check_output("Przy cenie 20 000 zł obowiązują formalności. Opłata to 999 zł.", [], "Kupiłem auto za 20 000 zł", numbers="money_redact")
+    assert res.ok and "20 000 zł" in res.text and "999" not in res.text

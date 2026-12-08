@@ -181,7 +181,7 @@ Szczegółowa zgodność z historyjkami, ADR-ami i NFR: **[`docs/ZGODNOSC_Z_WYMA
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 247 testów, ok. 15 s, bez klucza API i bez internetu
+pytest                 # 251 testów, ok. 15 s, bez klucza API i bez internetu
 ```
 
 Ścieżka z modelem jest testowana na **prawdziwym kliencie OpenRouter** skierowanym na lokalny, fałszywy serwer

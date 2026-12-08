@@ -114,8 +114,16 @@ class _SentinelGate:
         return self.acc
 
     def late_hit(self) -> str | None:
-        """Znacznik pojawił się dopiero w środku odpowiedzi."""
-        return self.hit or next((x for x in self.sentinels if x in self.acc), None)
+        """Odpowiedź zaczęła się od znacznika (albo od zdania „nie mam informacji”). Znacznik w środku normalnej odpowiedzi to tylko
+        przeciek instrukcji modelu – usuwa go clean(), a odpowiedź zostaje."""
+        return self.hit
+
+    def clean(self) -> str:
+        """Treść odpowiedzi bez zabłąkanych znaczników [[…]]."""
+        out = self.acc
+        for sent in self.sentinels:
+            out = out.replace(sent, "")
+        return re.sub(r"[ \t]+\n", "\n", out).strip() if out != self.acc else self.acc
 
 
 GENERAL_NOTICE = ("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy asystenta. Poniższa odpowiedź pochodzi z modelu językowego "
@@ -586,7 +594,7 @@ class Pipeline:
         except LLMError as e:
             yield from self._llm_failed(s, rt, e, t_first, info, t0)
             return
-        acc = gate.acc
+        acc = gate.clean()
 
         # model zgłosił brak odpowiedzi w zatwierdzonych informacjach → wiedza ogólna (jeśli wolno), inaczej „brak informacji”
         if gate.late_hit() == OFF_TOPIC:
@@ -622,7 +630,7 @@ class Pipeline:
             return
         final = check.text
         flags += check.issues
-        if final != acc.strip():
+        if final != gate.acc.strip():
             yield ("replace", final)
         used = [h.fact for h in hits if h.score >= 0.5][:3] or facts[:1]
         if used and "źródło" not in final.lower():
@@ -702,14 +710,15 @@ class Pipeline:
         domains = {rt["official_url"].split("//")[-1].split("/")[0].removeprefix("www.")} if rt["official_url"] else set()
         if rt["contact_email"] and "@" in rt["contact_email"]:
             domains.add(rt["contact_email"].split("@")[1].lower())
-        check = check_output(gate.acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money", secrets=secret_texts(rt))
+        acc = gate.clean()
+        check = check_output(acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money_redact", secrets=secret_texts(rt))
         if not check.ok:
             self._bump(s, "event", "output_guard_blocked")
             yield from self._no_info(s, rt, t0, ["general_llm", "output_guard"] + check.issues, t_first, info.model, route="guard", replace=True)
             return
         body = check.text
         footer = f"\n\nOficjalne źródło do weryfikacji: {rt['official_url']}" if "gov.pl" not in body.lower() else ""
-        if body != gate.acc.strip():
+        if body != gate.acc.strip():          # tekst pokazany w strumieniu różni się od końcowego (usunięte zdania, znaczniki, linki)
             yield ("replace", GENERAL_NOTICE + body + footer)
         elif footer:
             yield ("chunk", footer)

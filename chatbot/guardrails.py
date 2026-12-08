@@ -125,6 +125,19 @@ class OutputCheck:
     issues: list[str] = field(default_factory=list)
 
 
+def _drop_sentences_with(text: str, allowed: set[str]) -> str:
+    """Usuwa zdania zawierające kwotę/stawkę (zł, %) niewystępującą w `allowed`; zachowuje podział na linie (listy, akapity)."""
+    def bad(sentence: str) -> bool:
+        return any(_MONEY_UNIT.fullmatch(m.group(2)) and _norm_num(m.group(1)) not in allowed for m in _NUM_UNIT.finditer(sentence))
+
+    lines = []
+    for line in text.split("\n"):
+        kept = [x for x in re.split(r"(?<=[.!?])\s+", line) if not bad(x)]
+        lines.append(" ".join(kept))
+    cleaned = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
 def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: set[str] | None = None,
                  allow_emoji: bool = False, extra_text: str = "", extra_numbers: set[str] | None = None,
                  numbers: str = "all", secrets: list[str] | None = None) -> OutputCheck:
@@ -145,11 +158,17 @@ def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: 
         allowed = allowed_numbers(facts, user_text, extra_text, extra_numbers)
         bad = []
         for m in _NUM_UNIT.finditer(out):
-            if numbers == "money" and not _MONEY_UNIT.fullmatch(m.group(2)):
+            if numbers in ("money", "money_redact") and not _MONEY_UNIT.fullmatch(m.group(2)):
                 continue
             if _norm_num(m.group(1)) not in allowed:
                 bad.append(m.group(0).strip())
-        if bad:
+        if bad and numbers == "money_redact":
+            # wiedza ogólna: zamiast wyrzucać całą odpowiedź, usuwamy tylko zdania z kwotami/stawkami spoza pytania (reszta jest użyteczna)
+            out = _drop_sentences_with(out, allowed)
+            issues.append(f"usunięto zdania z kwotami spoza bazy wiedzy: {', '.join(sorted(set(bad)))}")
+            if not out.strip():
+                return OutputCheck(False, "", issues)
+        elif bad:
             return OutputCheck(False, out, [f"liczby spoza bazy wiedzy: {', '.join(sorted(set(bad)))}"])
     # linki tylko do domen z rejestru źródeł
     domains = set(_ALLOWED_DOMAINS_BASE) | (allowed_domains or set())

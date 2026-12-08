@@ -9,6 +9,8 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __EMOJI__     – odpowiedź z emotikonem                      __LINK__    – odpowiedź ze zmyślonym linkiem
   __401__       – błąd klucza API (401)                       __402__     – brak środków na koncie (402)      __MIDERR__ – błąd w trakcie strumienia (HTTP 200 + zdarzenie error)
   __NOKB__      – model w trybie RAG zgłasza brak odpowiedzi w bazie ([[BRAK_W_BAZIE]])
+  __MONEYMIX__  – wiedza ogólna: odpowiedź z kwotą w jednym zdaniu i poprawnymi pozostałymi
+  __THINK__     – blok <think>…</think> w treści odpowiedzi          __STRAY__  – zabłąkany znacznik [[BRAK_W_BAZIE]] na końcu normalnej odpowiedzi
   __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
   __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
 Model o nazwie zawierającej „missing” zwraca 404 („No endpoints found”).
@@ -37,6 +39,19 @@ def _system_text(body: dict) -> str:
 
 def make_answer(body: dict) -> str:
     user = _last_user_text(body)
+    text = _core_answer(body)
+    if "__THINK__" in user:       # rozumowanie wpisane do treści (część dostawców) – klient ma je wyciąć
+        text = "<think>Użytkownik pyta o termin. Czy użyć [[BRAK_W_BAZIE]]? Nie, mam dane.</think>" + text
+    if "__STRAY__" in user:       # przeciek znacznika na końcu normalnej odpowiedzi
+        text += " [[BRAK_W_BAZIE]]"
+    return text
+
+
+def _core_answer(body: dict) -> str:
+    user = _last_user_text(body)
+    if "(tryb wiedzy ogólnej)" in _system_text(body) and "__MONEYMIX__" in user:
+        return ("Zawiadomienie o zbyciu pojazdu składa się w wydziale komunikacji. Opłata za to wynosi 180 zł.\n"
+                "- Zrób to w ciągu 30 dni od sprzedaży.\n- Szczegóły sprawdzisz na gov.pl.")
     if "__HALLUC__" in user:
         return "Opłata za rejestrację wynosi 250 zł i musisz ją wnieść w ciągu 7 dni."
     if "__LEAK__" in user:
