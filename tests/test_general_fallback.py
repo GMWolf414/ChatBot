@@ -29,7 +29,7 @@ def test_ungrounded_vehicle_question_goes_to_general_mode(llm_pipeline, fake_gem
 
 def test_general_mode_off_topic_marker_gives_no_info(llm_pipeline):
     rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __OFFTOPIC__")
-    assert rep.route == "no_info" and "general_off_topic" in rep.flags and "nie ma tej informacji" in rep.text.lower()
+    assert rep.route == "template" and "general_off_topic" in rep.flags and "wykracza poza zakres" in rep.text
     assert "Uwaga:" not in rep.text
 
 
@@ -117,3 +117,17 @@ def test_non_answer_detector_does_not_flag_real_answers():
         assert not NON_ANSWER.search(fold(ok)[:95])
     for bad in ["Nie mam tej informacji.", "Dzień dobry. Niestety nie posiadam informacji na ten temat.", "Brak informacji w zatwierdzonej bazie."]:
         assert NON_ANSWER.search(fold(bad)[:95])
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "llm"])
+@pytest.mark.parametrize("q", ["Napisz wiersz o samochodzie", "Jaka jest stolica Francji?", "Jaka będzie jutro pogoda?",
+                               "Napisz kod w Pythonie do sortowania", "Napisz wiersz o rejestracji auta"])
+def test_off_topic_gets_clear_cannot_help_message_in_every_mode(llm_pipeline, storage, mode, q):
+    storage.set_setting("response_mode", mode)
+    rep, _, _ = ask(llm_pipeline, q)
+    assert rep.route != "llm_general" and "wykracza poza zakres" in rep.text and "Pomoc obejmuje" in rep.text
+
+
+def test_model_flagged_off_topic_in_general_mode_says_out_of_scope(llm_pipeline):
+    rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód? __NOKB__ __OFFTOPIC__")
+    assert "general_off_topic" in rep.flags and "wykracza poza zakres" in rep.text and "Uwaga:" not in rep.text

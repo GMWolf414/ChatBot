@@ -6,7 +6,7 @@ import os
 import streamlit as st
 
 from chatbot import auth
-from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, gemini_api_key, gemini_base_url
+from chatbot.config import DB_PATH, DEFAULT_SETTINGS, SETTINGS, gemini_api_key, gemini_api_key_source, gemini_base_url
 from chatbot.llm import get_client
 
 
@@ -14,19 +14,20 @@ def render(storage, pl, rt) -> None:
     st.subheader("Połączenie z Gemini")
     key_set = bool(gemini_api_key())
     c1, c2, c3 = st.columns(3)
-    c1.metric("Klucz API (.env)", "ustawiony" if key_set else "BRAK")
+    c1.metric("Klucz API", f"ustawiony ({gemini_api_key_source()})" if key_set else "BRAK")
     c2.metric("Model", rt["model"])
     c3.metric("Własny adres API", "tak" if gemini_base_url() else "nie")
     if not key_set:
-        st.warning("Brak GEMINI_API_KEY w pliku .env – asystent działa w trybie bez modelu (szablony + najbliższa zatwierdzona informacja). "
-                   "Skopiuj `.env.example` do `.env`, wpisz klucz z https://aistudio.google.com/apikey i uruchom aplikację ponownie.",
+        st.warning("Nie znaleziono klucza GEMINI_API_KEY – asystent działa w trybie bez modelu (szablony + najbliższa zatwierdzona informacja). "
+                   "Wpisz go w pliku `.env` (lokalnie) albo w sekretach Streamlit (Streamlit Cloud: Settings → Secrets, jako `GEMINI_API_KEY = \"…\"`) "
+                   "i uruchom aplikację ponownie. Klucz utworzysz na https://aistudio.google.com/apikey.",
                    icon=":material/key_off:")
     if st.button("Testuj połączenie z Gemini", disabled=not key_set, icon=":material/network_check:"):
         with st.spinner("Wysyłam krótkie zapytanie…"):
             ok, ms, detail = get_client().ping(rt["model"], timeout_s=float(rt["llm_timeout_s"]))
         (st.success if ok else st.error)(f"{'Połączono' if ok else 'Błąd'} ({ms} ms): {detail}")
         storage.audit("gemini.ping", f"{'ok' if ok else 'błąd'}: {detail[:120]}")
-    st.caption("Klucz API jest odczytywany wyłącznie z pliku .env / zmiennych środowiskowych i nigdy nie jest zapisywany w bazie ani pokazywany w panelu.")
+    st.caption("Klucz API jest odczytywany wyłącznie z pliku .env / zmiennych środowiskowych albo z sekretów Streamlit i nigdy nie jest zapisywany w bazie ani pokazywany w panelu.")
 
     st.subheader("Bezpieczeństwo panelu")
     if auth.uses_plaintext():

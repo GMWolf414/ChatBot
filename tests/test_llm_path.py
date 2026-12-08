@@ -128,3 +128,24 @@ def test_embeddings_hybrid_retrieval_and_circuit_breaker(llm_pipeline, storage, 
 def test_ping(llm_pipeline):
     ok, ms, detail = get_client().ping("gemini-flash-latest")
     assert ok and ms >= 0 and "model" in detail
+
+
+def test_api_version_is_pinned_to_v1beta(llm_pipeline, fake_gemini):
+    """SDK google-genai 3.x domyślnie używa API v1, gdzie alias „gemini-flash-latest” nie istnieje (404 NOT_FOUND)."""
+    ask(llm_pipeline, "Ile mam czasu na rejestrację auta?")
+    assert all(r["path"].startswith("/v1beta/") for r in fake_gemini.requests)
+
+
+def test_missing_model_falls_back_to_newest_available_flash(llm_pipeline, storage, fake_gemini):
+    storage.set_setting("model", "gemini-flash-latest-missing")
+    rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta?")
+    assert rep.route == "llm" and rep.model == "gemini-2.5-flash"          # bez lite/preview/pro; wersja 2.5 > 2.0
+    ok, _, detail = get_client().ping("gemini-flash-latest-missing")
+    assert ok and "gemini-2.5-flash" in detail
+
+
+def test_unknown_model_without_any_alternative_gives_fallback_message(llm_pipeline, storage, fake_gemini, monkeypatch):
+    storage.set_setting("model", "gemini-flash-latest-missing")
+    monkeypatch.setattr(type(get_client()), "discover_model", lambda self, timeout_s=8: "")
+    rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta?")
+    assert rep.route == "fallback" and "llm:bad_request" in rep.flags

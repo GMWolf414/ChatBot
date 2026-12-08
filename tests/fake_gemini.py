@@ -11,6 +11,7 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __NOKB__      – model w trybie RAG zgłasza brak odpowiedzi w bazie ([[BRAK_W_BAZIE]])
   __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
   __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
+Model o nazwie zawierającej „missing” zwraca 404 NOT_FOUND (jak nieistniejący alias); GET /models zwraca listę dostępnych modeli.
 Model o nazwie zawierającej „think-reject” odrzuca konfigurację thinking_level (test wariantów „myślenia”).
 """
 from __future__ import annotations
@@ -84,6 +85,14 @@ class _Handler(BaseHTTPRequestHandler):
     def _err(self, code: int, status: str, msg: str):
         self._send(code, {"error": {"code": code, "message": msg, "status": status}})
 
+    def do_GET(self):  # noqa: N802
+        self.server.requests.append({"path": self.path, "body": {}, "headers": dict(self.headers)})
+        if re.search(r"/models/?(\?.*)?$", self.path):
+            models = [("gemini-2.5-flash", ["generateContent"]), ("gemini-2.5-flash-lite", ["generateContent"]), ("gemini-3-flash-preview", ["generateContent"]),
+                      ("gemini-2.0-flash", ["generateContent"]), ("gemini-embedding-001", ["embedContent"]), ("gemini-2.5-pro", ["generateContent"])]
+            return self._send(200, {"models": [{"name": f"models/{n}", "supportedGenerationMethods": a} for n, a in models]})
+        self._err(404, "NOT_FOUND", f"nieznana ścieżka {self.path}")
+
     def do_POST(self):  # noqa: N802
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
@@ -92,6 +101,9 @@ class _Handler(BaseHTTPRequestHandler):
         m = re.search(r"/models/([^:/]+):(\w+)", self.path)
         model, action = (m.group(1), m.group(2)) if m else ("", "")
         user = _last_user_text(body)
+        if action in ("streamGenerateContent", "generateContent") and "missing" in model:
+            return self._err(404, "NOT_FOUND", f"models/{model} is not found for API version v1, or is not supported for generateContent. "
+                                               "Call ModelService.ListModels to see the list of available models and their supported methods.")
         if action in ("streamGenerateContent", "generateContent"):
             if "__401__" in user:
                 return self._err(400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.")

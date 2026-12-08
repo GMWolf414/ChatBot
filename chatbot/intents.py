@@ -234,6 +234,12 @@ TOPICS: dict[str, list[tuple[re.Pattern, float]]] = {
 FIRE_THRESHOLD = 1.5
 MODIFIER_TOPICS = {"import"}
 
+# Prośby o wykonanie zadania niezwiązanego z formalnościami (wiersz, kod, tłumaczenie, pogoda…) – odrzucane także, gdy w pytaniu pada słowo „rejestracja”.
+TASK_REQUEST = [re.compile(p) for p in [
+    r"\b(napisz|wygeneruj|stworz|ulozy|ulozyc|zaprogramuj|zrob|narysuj)\b.{0,30}\b(wiersz|piosenk|kod\b|program\b|skrypt|esej|opowiadani|bajk|dowcip|zart|przepis|strone|aplikacj|rozprawk|referat)",
+    r"\b(przetlumacz|stresc|streszczenie|rozwiaz|oblicz)\b.{0,30}\b(tekst|zadanie|rownanie|artykul|ksiazk)",
+    r"\b(horoskop|pogod[aey]|przepis na|wyniki meczu|kurs (bitcoin|dolara|euro)|stolica )"]]
+
 OOS: dict[str, list[re.Pattern]] = {
     "insurance": [re.compile(p) for p in [r"\boc\b", r"\bubezpiecz", r"\bpolis", r"\btowarzystw", r"\bac\b(?! pajace)"]],
     "valuation": [re.compile(p) for p in [r"\bokazj", r"\bwycen", r"\bprzeplac", r"\bile (jest )?wart", r"\bdobra cena|\bdobry zakup|\bczy warto kupi|\bnegocjac"]],
@@ -464,6 +470,13 @@ def analyze(text: str) -> Analysis:
         if any(rx.search(f) for rx in SIMPLIFY):
             a.special = "simplify"
             return a
+
+    # --- prośby o zadania niezwiązane z formalnościami (zawsze poza zakresem)
+    if any(rx.search(f) for rx in TASK_REQUEST):
+        a.oos = "generic"
+        a.topics = {}
+        a.domain = True
+        return a
 
     # --- pytania spoza zakresu (tylko gdy brak wyraźnego kontekstu rejestracyjnego)
     if not STRONG_REG.search(f):

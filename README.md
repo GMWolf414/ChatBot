@@ -25,6 +25,17 @@ W pliku `.env` wpisz:
 
 Plik `.env` jest w `.gitignore` — **nie trafi do repozytorium**. W repozytorium jest tylko `.env.example` (bez sekretów).
 
+**Sekrety Streamlit zamiast `.env`:** aplikacja czyta te same nazwy także ze `st.secrets` — na Streamlit Community Cloud wpisz je w
+*App → Settings → Secrets*, lokalnie w `.streamlit/secrets.toml` (też w `.gitignore`):
+
+```toml
+GEMINI_API_KEY = "twój_klucz"
+ADMIN_PASSWORD_HASH = "…"
+```
+
+Zmienna środowiskowa / `.env` ma pierwszeństwo przed sekretami. Klucz może leżeć też w sekcji (np. `[gemini]` → `api_key`) albo pod nazwą
+`GOOGLE_API_KEY`. Skąd pochodzi klucz, zobaczysz w panelu: **Ustawienia → Połączenie z Gemini** (sama wartość nigdy nie jest pokazywana).
+
 **2. Zainstaluj zależności i uruchom**
 
 ```bash
@@ -65,12 +76,13 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 | `GEMINI_MODEL` | domyślnie `gemini-flash-latest` (alias aktualnego modelu Flash); można wpisać konkretną wersję, np. `gemini-2.5-flash` |
 | `GEMINI_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd |
 | `GEMINI_EMBEDDING_MODEL` | domyślnie `gemini-embedding-001` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
+| `GEMINI_API_VERSION` | wersja API, domyślnie `v1beta` (SDK `google-genai` 3.x domyślnie używa `v1`, gdzie aliasy typu `gemini-flash-latest` nie istnieją → błąd 404). Gdy skonfigurowany model nie istnieje, aplikacja sama wybiera najnowszy dostępny model Flash |
 | `GEMINI_BASE_URL` | opcjonalny własny adres API (np. serwer pośredniczący / testowy) |
 | `ADMIN_PASSWORD_HASH` / `ADMIN_PASSWORD` | hasło do panelu (skrót ma pierwszeństwo) |
 | `CONTACT_EMAIL`, `CONTACT_PHONE` | kontakt do pracownika (da się też zmienić w panelu) |
 | `CHATBOT_DATA_DIR` | katalog bazy SQLite (domyślnie `./data`) |
 
-Na Streamlit Community Cloud te same nazwy ustaw w **Secrets** (aplikacja czyta je ze `st.secrets`). Uwaga: tam system plików jest
+Na Streamlit Community Cloud te same nazwy ustaw w **Secrets** (aplikacja czyta je ze `st.secrets`; kolejność: zmienna środowiskowa → sekrety). Uwaga: tam system plików jest
 nietrwały — rozmowy i zmiany z panelu zniknęłyby po restarcie; do produkcji użyj hostingu z trwałym wolumenem na `data/`.
 
 ---

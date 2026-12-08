@@ -26,30 +26,82 @@ TIMEZONE = "Europe/Warsaw"
 _PLACEHOLDERS = {"", "twoj_klucz", "twój_klucz", "your_key", "your_api_key", "wpisz_klucz", "changeme", "zmien_mnie"}
 
 
-def get_secret(name: str, default: str = "") -> str:
-    """Zwraca sekret ze zmiennej środowiskowej (.env) albo z st.secrets (np. Streamlit Cloud)."""
-    value = os.getenv(name)
-    if not value:
-        try:  # st.secrets rzuca wyjątek, gdy nie ma pliku secrets.toml
-            import streamlit as st
+# Dodatkowe nazwy, pod którymi sekret może leżeć w st.secrets (porównanie bez względu na wielkość liter, także wewnątrz sekcji [tabel]).
+_SECRET_ALIASES = {
+    "GEMINI_API_KEY": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_KEY", "GOOGLE_GENAI_API_KEY"),
+}
 
-            if name in st.secrets:
-                value = str(st.secrets[name])
-        except Exception:
-            value = None
+
+def _find_in_mapping(node, names: tuple[str, ...], depth: int = 0) -> str:
+    """Szuka wartości o jednej z nazw `names` w (zagnieżdżonym do 2 poziomów) słowniku sekretów Streamlit."""
+    try:
+        items = list(node.items())
+    except Exception:
+        return ""
+    wanted = {n.lower() for n in names}
+    for k, v in items:
+        if str(k).lower() in wanted and not hasattr(v, "items") and str(v).strip():
+            return str(v)
+    if depth < 2:
+        for _, v in items:
+            if hasattr(v, "items"):
+                found = _find_in_mapping(v, names, depth + 1)
+                if found:
+                    return found
+    return ""
+
+
+def _streamlit_secret(name: str) -> str:
+    # testy są hermetyczne: prawdziwe sekrety Streamlit (~/.streamlit/secrets.toml) ich nie dotyczą
+    if os.getenv("CHATBOT_NO_DOTENV") and not os.getenv("CHATBOT_TEST_SECRETS"):
+        return ""
+    try:  # st.secrets rzuca wyjątek, gdy nie ma pliku secrets.toml
+        import streamlit as st
+
+        return _find_in_mapping(st.secrets, _SECRET_ALIASES.get(name, (name,)))
+    except Exception:
+        return ""
+
+
+def get_secret(name: str, default: str = "") -> str:
+    """Zwraca sekret: ze zmiennej środowiskowej / pliku .env, a gdy jej brak – ze st.secrets (np. Streamlit Community Cloud)."""
+    value = os.getenv(name) or _streamlit_secret(name)
     value = (value or "").strip().strip('"').strip("'")
     if value.lower() in _PLACEHOLDERS:
         return default
     return value
 
 
+def secret_source(name: str) -> str:
+    """Skąd pochodzi sekret: „.env / zmienna środowiskowa”, „Streamlit secrets” albo „” (brak). Nigdy nie zwraca wartości."""
+    names = _SECRET_ALIASES.get(name, (name,))
+    if any(get_secret_env(n) for n in names):
+        return ".env / zmienna środowiskowa"
+    return "Streamlit secrets" if _streamlit_secret(name).strip().strip('"').strip("'").lower() not in _PLACEHOLDERS else ""
+
+
+def get_secret_env(name: str) -> str:
+    v = (os.getenv(name) or "").strip().strip('"').strip("'")
+    return "" if v.lower() in _PLACEHOLDERS else v
+
+
 def gemini_api_key() -> str:
     return get_secret("GEMINI_API_KEY") or get_secret("GOOGLE_API_KEY")
+
+
+def gemini_api_key_source() -> str:
+    return secret_source("GEMINI_API_KEY") or secret_source("GOOGLE_API_KEY")
 
 
 def gemini_base_url() -> str:
     """Opcjonalny własny adres API (np. serwer pośredniczący lub testowy)."""
     return get_secret("GEMINI_BASE_URL")
+
+
+def gemini_api_version() -> str:
+    """Wersja API Gemini. Domyślnie v1beta: tylko tam działają aliasy typu „gemini-flash-latest”
+    (SDK google-genai 3.x domyślnie używa v1, gdzie takiego aliasu nie ma → błąd 404 NOT_FOUND)."""
+    return get_secret("GEMINI_API_VERSION", "v1beta")
 
 
 def admin_password() -> str:
@@ -78,12 +130,12 @@ class SettingSpec:
 
 SETTINGS: list[SettingSpec] = [
     # --- model językowy
-    SettingSpec("model", os.getenv("GEMINI_MODEL", "gemini-flash-latest"), "Model Gemini",
+    SettingSpec("model", get_secret("GEMINI_MODEL", "gemini-flash-latest"), "Model Gemini",
                 "Nazwa modelu (np. gemini-flash-latest, gemini-2.5-flash). Domyślnie z GEMINI_MODEL w .env.",
                 group="Model językowy"),
-    SettingSpec("fallback_model", os.getenv("GEMINI_FALLBACK_MODEL", ""), "Model zapasowy",
+    SettingSpec("fallback_model", get_secret("GEMINI_FALLBACK_MODEL"), "Model zapasowy",
                 "Używany, gdy model główny zwróci błąd (np. przeciążenie). Puste = brak.", group="Model językowy"),
-    SettingSpec("embedding_model", os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"), "Model embeddingów",
+    SettingSpec("embedding_model", get_secret("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"), "Model embeddingów",
                 "Do wyszukiwania semantycznego. Gdy niedostępny, wyszukiwanie przechodzi na tryb leksykalny.",
                 group="Model językowy"),
     SettingSpec("llm_timeout_s", 15, "Limit czasu odpowiedzi modelu [s]",
@@ -129,9 +181,9 @@ SETTINGS: list[SettingSpec] = [
     # --- organizacja i kontakt
     SettingSpec("org_name", "Wydział Komunikacji / Punkt Informacyjny Rejestracji Pojazdów", "Nazwa organizacji",
                 group="Organizacja i kontakt"),
-    SettingSpec("contact_email", os.getenv("CONTACT_EMAIL", "rejestracja.pomoc@urzad.example.pl"),
+    SettingSpec("contact_email", get_secret("CONTACT_EMAIL", "rejestracja.pomoc@urzad.example.pl"),
                 "E-mail do pracownika", group="Organizacja i kontakt"),
-    SettingSpec("contact_phone", os.getenv("CONTACT_PHONE", ""), "Telefon infolinii",
+    SettingSpec("contact_phone", get_secret("CONTACT_PHONE"), "Telefon infolinii",
                 "Puste = wyświetlane jest tylko „infolinia wydziału komunikacji”.", group="Organizacja i kontakt"),
     SettingSpec("official_url", "https://www.gov.pl/web/gov/zarejestruj-pojazd", "Oficjalny adres informacyjny (gov.pl)",
                 group="Organizacja i kontakt"),
