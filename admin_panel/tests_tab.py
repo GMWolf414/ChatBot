@@ -38,7 +38,7 @@ def render(storage, pl, rt) -> None:
     c1, c2, c3 = st.columns(3)
     version = c1.radio("Wersja promptu", ["A", "B"], horizontal=True, key="t_ver")
     mode = c2.selectbox("Tryb odpowiedzi", ["wg ustawień", "hybrid", "llm", "templates"], key="t_mode",
-                        help="„llm” wymusza ścieżkę RAG + Gemini dla wszystkich pytań (wymaga klucza API; zużywa limit zapytań).")
+                        help="„llm” wymusza ścieżkę RAG + model dla wszystkich pytań (wymaga klucza API; zużywa limit zapytań).")
     kinds = c3.multiselect("Typy pytań", list(KIND_NAMES), default=list(KIND_NAMES), format_func=lambda k: f"{k} – {KIND_NAMES[k]}", key="t_kinds")
     selected = [c for c in cases if c["kind"] in kinds]
     if mode in ("llm",) and pl.llm_factory() is None:

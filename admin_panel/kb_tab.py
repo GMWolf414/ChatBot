@@ -174,7 +174,7 @@ def render(storage, pl, rt) -> None:
         if pl.kb.last_embedding_error:
             st.warning(f"Ostatni błąd embeddingów (wyszukiwanie przeszło na tryb leksykalny): {pl.kb.last_embedding_error}")
         if st.button("Przebuduj indeks wektorowy", disabled=not has_key, icon=":material/refresh:",
-                     help=None if has_key else "Wymaga klucza GEMINI_API_KEY w .env"):
+                     help=None if has_key else "Wymaga klucza OPENROUTER_API_KEY w .env"):
             storage.clear_embeddings()
             pl._wire_embedder(rt)
             pl.kb._emb_fail_until = 0

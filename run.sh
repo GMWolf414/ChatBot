@@ -10,6 +10,6 @@ if [ ! -d ".venv" ]; then
 fi
 if [ ! -f ".env" ]; then
   cp .env.example .env
-  echo ">> Utworzono plik .env z szablonu. Uzupełnij GEMINI_API_KEY oraz hasło administratora i uruchom ponownie."
+  echo ">> Utworzono plik .env z szablonu. Uzupełnij OPENROUTER_API_KEY oraz hasło administratora i uruchom ponownie."
 fi
 exec .venv/bin/streamlit run app.py

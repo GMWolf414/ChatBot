@@ -123,9 +123,9 @@ def wrap_user(text: str) -> str:
 
 
 def history_to_contents(history: list[dict], user_text: str, max_messages: int) -> list[dict]:
-    """Ostatnie `max_messages` wiadomości + bieżące pytanie → lista `contents` dla Gemini (role: user/model)."""
+    """Ostatnie `max_messages` wiadomości + bieżące pytanie → lista `contents` dla modelu (role: user/model)."""
     recent = [m for m in history if m.get("role") in ("user", "assistant") and m.get("text")][-max_messages:]
-    while recent and recent[0]["role"] != "user":  # Gemini wymaga, by rozmowa zaczynała się od użytkownika
+    while recent and recent[0]["role"] != "user":  # modele wymagają, by rozmowa zaczynała się od użytkownika
         recent = recent[1:]
     contents = []
     for m in recent:

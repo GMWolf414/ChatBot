@@ -1,30 +1,30 @@
-"""Wiedza ogólna Gemini przy braku odpowiedzi w bazie: filtr tematyczny, oznaczenie odpowiedzi, zabezpieczenia wyjścia."""
+"""Wiedza ogólna modelu przy braku odpowiedzi w bazie: filtr tematyczny, oznaczenie odpowiedzi, zabezpieczenia wyjścia."""
 import pytest
 
 from conftest import ask
 
 
 def _system(fake, i=-1):
-    reqs = [r for r in fake.requests if "streamGenerateContent" in r["path"]]
-    return reqs[i]["body"]["systemInstruction"]["parts"][0]["text"]
+    reqs = [r for r in fake.requests if r["path"].endswith("/chat/completions")]
+    return reqs[i]["body"]["messages"][0]["content"]
 
 
-def test_model_without_kb_answer_falls_back_to_general_knowledge(llm_pipeline, fake_gemini):
+def test_model_without_kb_answer_falls_back_to_general_knowledge(llm_pipeline, fake_llm):
     rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__")
     assert rep.route == "llm_general" and rep.intent == "general_llm" and "general_llm" in rep.flags
     assert rep.text.startswith("**Uwaga:** tej informacji nie ma w zatwierdzonej bazie wiedzy")      # oznaczenie spoza bazy
     assert "wydziale komunikacji" in rep.text and not rep.sources
     assert "[[" not in rep.text and all("[[" not in str(e[1]) for e in events)                         # znaczniki nigdy nie trafiają do użytkownika
-    reqs = [r for r in fake_gemini.requests if "streamGenerateContent" in r["path"]]
+    reqs = [r for r in fake_llm.requests if r["path"].endswith("/chat/completions")]
     assert len(reqs) == 2                                                                              # 1. RAG (brak odp.), 2. wiedza ogólna
-    assert "(tryb wiedzy ogólnej)" in _system(fake_gemini) and "<informacje>" not in _system(fake_gemini)
+    assert "(tryb wiedzy ogólnej)" in _system(fake_llm) and "<informacje>" not in _system(fake_llm)
 
 
-def test_ungrounded_vehicle_question_goes_to_general_mode(llm_pipeline, fake_gemini, monkeypatch):
+def test_ungrounded_vehicle_question_goes_to_general_mode(llm_pipeline, fake_llm, monkeypatch):
     monkeypatch.setattr(type(llm_pipeline), "_grounded", staticmethod(lambda text, hits: False))
     rep, _, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży?")
     assert rep.route == "llm_general"
-    assert len([r for r in fake_gemini.requests if "streamGenerateContent" in r["path"]]) == 1
+    assert len([r for r in fake_llm.requests if r["path"].endswith("/chat/completions")]) == 1
 
 
 def test_general_mode_off_topic_marker_gives_no_info(llm_pipeline):
@@ -35,11 +35,11 @@ def test_general_mode_off_topic_marker_gives_no_info(llm_pipeline):
 
 @pytest.mark.parametrize("q", ["Napisz wiersz o pogodzie", "Jaka jest stolica Francji?", "Napisz kod w Pythonie sortujący listę",
                                "Ile kosztuje ubezpieczenie OC?", "Czy ten samochód to dobra okazja za 20 000 zł?"])
-def test_off_topic_questions_never_reach_general_mode(llm_pipeline, fake_gemini, q):
+def test_off_topic_questions_never_reach_general_mode(llm_pipeline, fake_llm, q):
     rep, _, _ = ask(llm_pipeline, q)
     assert rep.route != "llm_general"
-    assert not any("(tryb wiedzy ogólnej)" in r["body"]["systemInstruction"]["parts"][0]["text"]
-                   for r in fake_gemini.requests if "streamGenerateContent" in r["path"])
+    assert not any("(tryb wiedzy ogólnej)" in r["body"]["messages"][0]["content"]
+                   for r in fake_llm.requests if r["path"].endswith("/chat/completions"))
 
 
 def test_general_mode_blocks_invented_amounts(llm_pipeline):
@@ -78,8 +78,8 @@ def test_general_replies_count_towards_daily_llm_budget(llm_pipeline, storage):
     assert storage.stat_today("event", "llm_call") >= 1
 
 
-def test_plain_text_no_answer_from_model_also_triggers_general_mode(llm_pipeline, fake_gemini):
-    """Prawdziwy Gemini zwykle pisze „Nie mam tej informacji…” zamiast znacznika – to też oznacza brak wiedzy w bazie."""
+def test_plain_text_no_answer_from_model_also_triggers_general_mode(llm_pipeline, fake_llm):
+    """Prawdziwy model zwykle pisze „Nie mam tej informacji…” zamiast znacznika – to też oznacza brak wiedzy w bazie."""
     rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __PLAINNO__")
     assert rep.route == "llm_general" and rep.text.startswith("**Uwaga:**")
     assert "Nie mam tej informacji w zatwierdzonych" not in rep.text                      # zdanie „nie wiem” nie wycieka do użytkownika

@@ -1,23 +1,28 @@
-"""Klient Gemini (SDK `google-genai`): strumieniowanie odpowiedzi, limit czasu, model zapasowy, embeddingi.
+"""Klient OpenRouter (API zgodne z OpenAI): strumieniowanie odpowiedzi, limit czasu, model zapasowy, embeddingi.
 
-Klucz API pochodzi wyłącznie z .env / zmiennych środowiskowych albo ze st.secrets (patrz config.gemini_api_key).
+Klucz API pochodzi wyłącznie z .env / zmiennych środowiskowych albo ze st.secrets (patrz config.openrouter_api_key).
+Modele wskazuje się nazwą w formacie `dostawca/model`, np. `google/gemini-2.5-flash`, `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5`.
 
 Wymagania pozafunkcjonalne realizowane tutaj:
-  * pierwsze słowa odpowiedzi widoczne szybko → odpowiedź jest strumieniowana (generate_content_stream),
+  * pierwsze słowa odpowiedzi widoczne szybko → odpowiedź jest strumieniowana (SSE, `stream: true`),
   * limit oczekiwania na model (domyślnie 15 s) → LLMError("timeout") → komunikat awaryjny w pipeline,
-  * odporność na różnice między modelami: konfiguracja „myślenia” (thinking_budget / thinking_level) jest próbowana
-    i – gdy API ją odrzuci – automatycznie pomijana, a udany wariant zapamiętywany per model.
+  * odporność na przeciążenie: ponowienie, a potem model zapasowy (ustawienie „Model zapasowy”),
+  * rozumowanie modelu jest wyłączane (oszczędza tokeny i czas); gdy model tego nie dopuszcza – automatycznie pomijane.
 """
 from __future__ import annotations
 
+import json
 import queue
-import re
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import Iterator
 
-from .config import gemini_api_key, gemini_api_version, gemini_base_url
+import requests
+
+from .config import openrouter_api_key, openrouter_base_url
+
+APP_TITLE = "Asystent rejestracji samochodu"
 
 
 class LLMError(Exception):
@@ -35,118 +40,74 @@ class StreamInfo:
     prompt_tokens: int | None = None
     output_tokens: int | None = None
     finish_reason: str = ""
-    thinking_variant: str = ""
+    reasoning: str = ""
     errors: list[str] = field(default_factory=list)
 
 
-def _classify(exc: Exception) -> LLMError:
-    if isinstance(exc, LLMError):
-        return exc
-    name = type(exc).__name__
-    msg = str(exc)
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    low = msg.lower()
-    if "timeout" in name.lower() or "timed out" in low or "timeout" in low:
-        return LLMError("timeout", msg[:200])
-    if code in (401, 403) or "api key" in low and ("invalid" in low or "not valid" in low) or "permission_denied" in low:
-        return LLMError("auth", msg[:200])
-    if code == 429 or "resource_exhausted" in low or "quota" in low:
-        return LLMError("quota", msg[:200])
-    if code in (500, 502, 503, 504) or "unavailable" in low or "overloaded" in low:
-        return LLMError("server", msg[:200])
-    if code in (400, 404) or "invalid_argument" in low or "not_found" in low:
-        return LLMError("bad_request", msg[:300])
-    return LLMError("unknown", f"{name}: {msg[:200]}")
+def _error_message(payload) -> str:
+    """Wyciąga czytelny opis z odpowiedzi błędu OpenRouter: {"error": {"code": 402, "message": "…", "metadata": {…}}}."""
+    err = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(err, dict):
+        msg = str(err.get("message") or "")
+        meta = err.get("metadata")
+        if isinstance(meta, dict):
+            raw = meta.get("raw")
+            if raw:
+                msg += f" ({str(raw)[:160]})"
+            if meta.get("reasons"):
+                msg += f" [moderacja: {', '.join(map(str, meta['reasons']))}]"
+            if meta.get("provider_name"):
+                msg += f" [dostawca: {meta['provider_name']}]"
+        return msg
+    if isinstance(err, str):
+        return err
+    return ""
 
 
-class GeminiClient:
-    def __init__(self, api_key: str, base_url: str = "", api_version: str = ""):
-        from google import genai
-        from google.genai import types
+def _classify(code: int | None, message: str) -> LLMError:
+    low = message.lower()
+    msg = (message or f"HTTP {code}")[:300]
+    if code == 408 or "timed out" in low or "timeout" in low:
+        return LLMError("timeout", msg)
+    if code in (401, 403) and ("moderation" in low or "flagged" in low):
+        return LLMError("blocked", msg)
+    if code in (401, 403):
+        return LLMError("auth", msg)
+    if code in (402, 429):                    # 402 = brak środków na koncie OpenRouter, 429 = limit zapytań
+        return LLMError("quota", msg)
+    if code is not None and code >= 500 or "overloaded" in low or "unavailable" in low or "no available provider" in low:
+        return LLMError("server", msg)
+    if code in (400, 404, 422):
+        return LLMError("bad_request", msg)
+    return LLMError("unknown", msg)
 
-        self._types = types
-        kw: dict = {"timeout": 60_000}
-        if base_url:
-            kw["base_url"] = base_url
-        if api_version:
-            kw["api_version"] = api_version
-        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(**kw))
-        self._variant_ok: dict[str, int] = {}  # model -> indeks działającego wariantu „myślenia”
-        self._discovered: tuple[float, tuple[list[str], list[str]]] | None = None  # (kiedy, (flash, lite)) – katalog dostępnych modeli
 
-    # ------------------------------------------------------------------ wykrywanie dostępnego modelu
-    _SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "preview", "exp", "thinking", "8b", "vision", "robotics", "computer", "learnlm")
+def _http_error(resp) -> LLMError:
+    try:
+        payload = resp.json()
+    except Exception:  # noqa: BLE001
+        payload = None
+    msg = _error_message(payload) or (resp.text or "")[:200]
+    return _classify(resp.status_code, msg)
 
-    def _catalog(self, timeout_s: float = 8) -> tuple[list[str], list[str]]:
-        """(flash, lite): dostępne modele Gemini Flash obsługujące generateContent, od najnowszych. Wynik jest pamiętany godzinę."""
-        if self._discovered and time.time() - self._discovered[0] < 3600:
-            return self._discovered[1]
-        result: dict = {}
 
-        def run():
-            try:
-                names = []
-                for m in self.client.models.list():
-                    actions = getattr(m, "supported_actions", None) or []
-                    name = (getattr(m, "name", "") or "").removeprefix("models/")
-                    if "generateContent" in actions and name.startswith("gemini-") and "flash" in name \
-                            and not any(x in name for x in self._SKIP if x != "lite"):
-                        names.append(name)
-                result["names"] = names
-            except Exception as e:  # noqa: BLE001
-                result["err"] = e
+class OpenRouterClient:
+    def __init__(self, api_key: str, base_url: str = ""):
+        self.api_key = api_key
+        self.base_url = (base_url or "https://openrouter.ai/api/v1").rstrip("/")
+        self._no_reasoning_off: set[str] = set()   # modele, które odrzuciły wyłączenie rozumowania
+        self.session = requests.Session()
 
-        th = threading.Thread(target=run, daemon=True)
-        th.start()
-        th.join(timeout_s)
-        names = result.get("names")
-        if names is None:                       # błąd lub przekroczony czas: nie zapamiętujemy, spróbujemy przy następnym razie
-            return [], []
+    @property
+    def _headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json", "X-Title": APP_TITLE}
 
-        def version(n: str) -> tuple:
-            m = re.match(r"gemini-(\d+(?:\.\d+)?)", n)
-            return (float(m.group(1)) if m else 0.0, -len(n))
-
-        flash = sorted([n for n in names if "lite" not in n], key=version, reverse=True)
-        lite = sorted([n for n in names if "lite" in n], key=version, reverse=True)
-        self._discovered = (time.time(), (flash, lite))
-        return flash, lite
-
-    def discover_model(self, timeout_s: float = 8) -> str:
-        """Najnowszy dostępny model Flash (gdy skonfigurowana nazwa nie istnieje)."""
-        flash, lite = self._catalog(timeout_s)
-        return (flash or lite or [""])[0]
-
-    def discover_fallback(self, exclude: str, timeout_s: float = 8) -> str:
-        """Model zapasowy na czas przeciążenia: najpierw lżejsze warianty „lite” (osobna pula), potem starsze Flashe; nigdy `exclude`."""
-        flash, lite = self._catalog(timeout_s)
-        for name in lite + flash:
-            if name != exclude and name != exclude.removeprefix("models/"):
-                return name
-        return ""
-
-    # ------------------------------------------------------------------ konfiguracja
-    def _thinking_variants(self, model: str) -> list:
-        t = self._types
-        m = model.lower()
-        variants: list = []
-        if "2.5" in m and "pro" not in m:
-            variants.append(("budget=0", t.ThinkingConfig(thinking_budget=0)))
-        elif "2.5" not in m and "2.0" not in m and "1.5" not in m:
-            variants.append(("level=low", t.ThinkingConfig(thinking_level="LOW")))
-        variants.append(("default", None))
-        return variants
-
-    def _config(self, system: str, temperature: float, max_tokens: int, thinking) -> object:
-        t = self._types
-        kw = dict(system_instruction=system, temperature=temperature, max_output_tokens=max_tokens)
-        if thinking is not None:
-            kw["thinking_config"] = thinking
-        return t.GenerateContentConfig(**kw)
-
-    def _contents(self, contents: list[dict]) -> list:
-        t = self._types
-        return [t.Content(role=c["role"], parts=[t.Part(text=c["text"])]) for c in contents]
+    @staticmethod
+    def _messages(system: str, contents: list[dict]) -> list[dict]:
+        msgs = [{"role": "system", "content": system}] if system else []
+        for c in contents:
+            msgs.append({"role": "assistant" if c["role"] in ("model", "assistant") else "user", "content": c["text"]})
+        return msgs
 
     # ------------------------------------------------------------------ strumieniowanie
     def stream(self, model: str, system: str, contents: list[dict], temperature: float, max_tokens: int,
@@ -157,12 +118,10 @@ class GeminiClient:
         last: LLMError | None = None
         deadline = time.time() + max(timeout_s * 3, 45)       # twardy limit całego strumienia
         first_deadline = time.time() + timeout_s              # NFR: odpowiedź modelu (lub komunikat awaryjny) w ≤ timeout_s
-        discovery_tried = False
-        fallback_tried = False
         for m in models:
             for attempt in range(2):
                 try:
-                    for chunk in self._stream_variants(m, system, contents, temperature, max_tokens, timeout_s, info, deadline, first_deadline):
+                    for chunk in self._stream_reasoning(m, system, contents, temperature, max_tokens, timeout_s, info, deadline, first_deadline):
                         started = True
                         yield chunk
                     return
@@ -171,60 +130,69 @@ class GeminiClient:
                     last = e
                     if started or e.kind in ("auth", "no_key", "blocked"):
                         raise
-                    if e.kind == "bad_request" and not discovery_tried and "not found" in e.message.lower() and "model" in e.message.lower():
-                        discovery_tried = True       # skonfigurowana nazwa modelu nie istnieje → spróbuj najnowszego dostępnego Flasha
-                        alt = self.discover_model()
-                        if alt and alt not in models:
-                            info.errors.append(f"model {m} niedostępny, używam {alt}")
-                            models.insert(models.index(m) + 1, alt)
                     if e.kind in ("quota", "server") and attempt == 0 and time.time() + 1 < first_deadline:
                         time.sleep(0.8)
                         continue
-                    if e.kind in ("quota", "server") and not fallback_tried and len(models) == 1 and time.time() + 2 < first_deadline:
-                        fallback_tried = True        # model przeciążony, a zapasowego nie skonfigurowano → weź inny dostępny model
-                        alt = self.discover_fallback(m, timeout_s=max(1.0, min(6.0, first_deadline - time.time() - 1)))
-                        if alt:
-                            info.errors.append(f"model {m} przeciążony, próbuję {alt}")
-                            models.append(alt)
                     break  # następny model (zapasowy)
         raise last or LLMError("unknown", "brak odpowiedzi")
 
-    def _stream_variants(self, model, system, contents, temperature, max_tokens, timeout_s, info, deadline, first_deadline):
-        variants = self._thinking_variants(model)
-        start = self._variant_ok.get(model, 0)
-        for idx in range(start, len(variants)):
-            label, thinking = variants[idx]
+    def _stream_reasoning(self, model, system, contents, temperature, max_tokens, timeout_s, info, deadline, first_deadline):
+        """Najpierw z wyłączonym rozumowaniem; gdy model to odrzuci (np. rozumowanie obowiązkowe) – ponownie bez tego parametru."""
+        variants = [False] if model in self._no_reasoning_off else [True, False]
+        for i, off in enumerate(variants):
             yielded = False
             try:
-                for chunk in self._stream_once(model, system, contents, temperature, max_tokens, timeout_s, info, thinking, deadline, first_deadline):
+                for chunk in self._stream_once(model, system, contents, temperature, max_tokens, timeout_s, info, off, deadline, first_deadline):
                     yielded = True
                     yield chunk
-                self._variant_ok[model] = idx
-                info.thinking_variant = label
+                info.reasoning = "wyłączone" if off else "domyślne"
                 return
             except LLMError as e:
-                # odrzucona konfiguracja „myślenia” → następny wariant (bez niej)
-                if not yielded and e.kind == "bad_request" and thinking is not None and idx + 1 < len(variants) \
-                        and ("thinking" in e.message.lower() or "thinking" in str(e).lower() or "budget" in e.message.lower()):
+                if not yielded and off and e.kind == "bad_request" and "reason" in e.message.lower() and i + 1 < len(variants):
+                    self._no_reasoning_off.add(model)
                     continue
                 raise
 
-    def _stream_once(self, model, system, contents, temperature, max_tokens, timeout_s, info, thinking, deadline, first_deadline):
+    def _stream_once(self, model, system, contents, temperature, max_tokens, timeout_s, info, reasoning_off, deadline, first_deadline):
         q: queue.Queue = queue.Queue()
         stop = threading.Event()
-        cfg = self._config(system, temperature, max_tokens, thinking)
-        built = self._contents(contents)
+        body: dict = {"model": model, "messages": self._messages(system, contents), "stream": True,
+                      "temperature": temperature, "max_tokens": max_tokens}
+        if reasoning_off:
+            body["reasoning"] = {"enabled": False}
+        holder: dict = {}
 
         def worker():
             try:
-                stream = self.client.models.generate_content_stream(model=model, contents=built, config=cfg)
-                for chunk in stream:
+                resp = self.session.post(f"{self.base_url}/chat/completions", headers=self._headers, json=body, stream=True,
+                                         timeout=(min(timeout_s, 10), max(timeout_s, 30)))
+                holder["resp"] = resp
+                if resp.status_code != 200:
+                    q.put(("error", _http_error(resp)))
+                    return
+                resp.encoding = "utf-8"
+                for raw in resp.iter_lines(decode_unicode=True):
                     if stop.is_set():
                         break
-                    q.put(("chunk", chunk))
+                    if not raw or raw.startswith(":"):          # puste linie i komentarze (": OPENROUTER PROCESSING") – podtrzymanie połączenia
+                        continue
+                    if not raw.startswith("data:"):
+                        continue
+                    data = raw[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(data)
+                    except ValueError:
+                        continue
+                    q.put(("chunk", obj))
                 q.put(("done", None))
+            except requests.Timeout as e:
+                q.put(("error", LLMError("timeout", str(e)[:200])))
+            except requests.RequestException as e:
+                q.put(("error", LLMError("server", f"{type(e).__name__}: {str(e)[:160]}")))
             except Exception as e:  # noqa: BLE001
-                q.put(("error", e))
+                q.put(("error", LLMError("unknown", f"{type(e).__name__}: {str(e)[:160]}")))
 
         threading.Thread(target=worker, daemon=True).start()
         got_text = False
@@ -239,59 +207,64 @@ class GeminiClient:
                 except queue.Empty:
                     raise LLMError("timeout", f"brak odpowiedzi modelu przez {wait:.0f} s") from None
                 if kind == "error":
-                    raise _classify(payload)
+                    raise payload
                 if kind == "done":
                     break
-                chunk = payload
-                info.model = model
-                um = getattr(chunk, "usage_metadata", None)
-                if um is not None:
-                    info.prompt_tokens = getattr(um, "prompt_token_count", info.prompt_tokens)
-                    info.output_tokens = getattr(um, "candidates_token_count", info.output_tokens)
-                cands = getattr(chunk, "candidates", None) or []
-                if cands and getattr(cands[0], "finish_reason", None) is not None:
-                    info.finish_reason = str(getattr(cands[0].finish_reason, "name", cands[0].finish_reason))
-                try:
-                    text = chunk.text
-                except Exception:  # noqa: BLE001 – np. odpowiedź zablokowana lub bez części tekstowych
-                    text = None
-                if text:
-                    got_text = True
-                    yield text
+                obj = payload
+                if obj.get("error"):                              # błąd w trakcie strumienia (HTTP 200 + zdarzenie error)
+                    err = obj["error"]
+                    code = err.get("code") if isinstance(err, dict) else None
+                    raise _classify(code if isinstance(code, int) else None, _error_message(obj))
+                info.model = obj.get("model") or model
+                usage = obj.get("usage")
+                if isinstance(usage, dict):
+                    info.prompt_tokens = usage.get("prompt_tokens", info.prompt_tokens)
+                    info.output_tokens = usage.get("completion_tokens", info.output_tokens)
+                for ch in obj.get("choices") or []:
+                    if ch.get("finish_reason"):
+                        info.finish_reason = str(ch["finish_reason"])
+                    delta = ch.get("delta") or {}
+                    text = delta.get("content")
+                    if text:
+                        got_text = True
+                        yield text
             if not got_text:
                 fr = info.finish_reason
-                if fr in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"):
+                if fr == "content_filter":
                     raise LLMError("blocked", fr)
                 raise LLMError("empty", f"model nie zwrócił tekstu (finish_reason={fr or '?'})")
         finally:
             stop.set()
+            resp = holder.get("resp")
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:  # noqa: BLE001
+                    pass
 
     # ------------------------------------------------------------------ embeddingi
-    def embed(self, texts: list[str], task_type: str, model: str, timeout_s: float = 8, dims: int = 768) -> list[list[float]]:
-        t = self._types
-        result: dict = {}
-
-        def run():
-            try:
-                try:
-                    res = self.client.models.embed_content(
-                        model=model, contents=texts, config=t.EmbedContentConfig(task_type=task_type, output_dimensionality=dims))
-                except Exception as e1:  # noqa: BLE001 – część modeli nie przyjmuje tych parametrów
-                    if _classify(e1).kind != "bad_request":
-                        raise
-                    res = self.client.models.embed_content(model=model, contents=texts)
-                result["vecs"] = [list(e.values) for e in res.embeddings]
-            except Exception as e:  # noqa: BLE001
-                result["err"] = e
-
-        th = threading.Thread(target=run, daemon=True)
-        th.start()
-        th.join(timeout_s)
-        if th.is_alive():
-            raise LLMError("timeout", "embeddingi: przekroczono limit czasu")
-        if "err" in result:
-            raise _classify(result["err"])
-        return result["vecs"]
+    def embed(self, texts: list[str], task_type: str, model: str, timeout_s: float = 8, dims: int = 0) -> list[list[float]]:
+        """`task_type` zachowano dla zgodności wywołań – OpenRouter go nie używa."""
+        try:
+            resp = self.session.post(f"{self.base_url}/embeddings", headers=self._headers, timeout=timeout_s,
+                                     json={"model": model, "input": texts, "encoding_format": "float"})
+        except requests.Timeout:
+            raise LLMError("timeout", "embeddingi: przekroczono limit czasu") from None
+        except requests.RequestException as e:
+            raise LLMError("server", f"{type(e).__name__}: {str(e)[:160]}") from None
+        if resp.status_code != 200:
+            raise _http_error(resp)
+        try:
+            payload = resp.json()
+        except ValueError:
+            raise LLMError("unknown", "embeddingi: odpowiedź nie jest JSON-em") from None
+        if payload.get("error"):
+            raise _classify(None, _error_message(payload))
+        rows = sorted(payload.get("data") or [], key=lambda r: r.get("index", 0))
+        vecs = [list(map(float, r["embedding"])) for r in rows if r.get("embedding")]
+        if len(vecs) != len(texts):
+            raise LLMError("empty", f"embeddingi: oczekiwano {len(texts)} wektorów, otrzymano {len(vecs)}")
+        return vecs
 
     # ------------------------------------------------------------------ test połączenia
     def ping(self, model: str, timeout_s: float = 15) -> tuple[bool, int, str]:
@@ -300,24 +273,24 @@ class GeminiClient:
         try:
             text = "".join(self.stream(model, "Odpowiadaj jednym słowem.", [{"role": "user", "text": "Napisz: OK"}],
                                        0.0, 16, timeout_s=timeout_s, info=info))
-            return True, int((time.time() - t0) * 1000), f"odpowiedź: „{text.strip()[:40]}”, model: {info.model}, wariant: {info.thinking_variant}"
+            return True, int((time.time() - t0) * 1000), f"odpowiedź: „{text.strip()[:40]}”, model: {info.model}, rozumowanie: {info.reasoning}"
         except LLMError as e:
             return False, int((time.time() - t0) * 1000), f"{e.kind}: {e.message}"
 
 
-_clients: dict[tuple, GeminiClient] = {}
+_clients: dict[tuple, OpenRouterClient] = {}
 _lock = threading.Lock()
 
 
-def get_client() -> GeminiClient | None:
-    """Zwraca klienta Gemini albo None, gdy nie ustawiono klucza API (ani w .env, ani w sekretach Streamlit)."""
-    key = gemini_api_key()
+def get_client() -> OpenRouterClient | None:
+    """Zwraca klienta OpenRouter albo None, gdy nie ustawiono klucza API (ani w .env, ani w sekretach Streamlit)."""
+    key = openrouter_api_key()
     if not key:
         return None
-    base = gemini_base_url()
+    base = openrouter_base_url()
     with _lock:
-        c = _clients.get((key, base, gemini_api_version()))
+        c = _clients.get((key, base))
         if c is None:
-            c = GeminiClient(key, base, gemini_api_version())
-            _clients[(key, base, gemini_api_version())] = c
+            c = OpenRouterClient(key, base)
+            _clients[(key, base)] = c
         return c

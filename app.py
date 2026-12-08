@@ -1,7 +1,7 @@
 """Asystent rejestracji samochodu – AC Pajace (Streamlit).
 
 Uruchomienie:  streamlit run app.py
-Konfiguracja:  plik .env (patrz .env.example) – klucz Gemini i hasło administratora.
+Konfiguracja:  plik .env (patrz .env.example) – klucz OpenRouter i hasło administratora.
 """
 import streamlit as st
 

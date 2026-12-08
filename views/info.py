@@ -24,7 +24,7 @@ i opłat w Twoim imieniu. Nie ma podglądu do kalendarza wizyt ani do statusu Tw
 )
 st.info("To program oparty na sztucznej inteligencji, a nie urzędnik. Odpowiedzi opierają się na zatwierdzonej bazie wiedzy "
         "z podaniem źródła. Gdy w bazie nie ma odpowiedzi, a pytanie dotyczy formalności związanych z pojazdem, asystent może skorzystać "
-        "z wiedzy ogólnej modelu Gemini — taka odpowiedź jest wyraźnie oznaczona jako spoza bazy wiedzy i nie zawiera kwot ani stawek. "
+        "z wiedzy ogólnej modelu językowego — taka odpowiedź jest wyraźnie oznaczona jako spoza bazy wiedzy i nie zawiera kwot ani stawek. "
         "Na pytania niezwiązane z tematem asystent odpowiada, że nie ma na ten temat informacji, i podaje kontakt do urzędu.",
         icon=":material/smart_toy:")
 
@@ -37,7 +37,7 @@ st.markdown(
 - Statystyki najczęstszych tematów są zagregowane i nie zawierają treści rozmów.
 - Rozmowa wygasa po {rt['session_idle_min']} minutach bez aktywności (najwyżej {rt['session_max_hours']} godz.). Po wygaśnięciu nic nie jest przenoszone
   do nowej rozmowy.
-- Pytania są przetwarzane przez zewnętrznego dostawcę modelu językowego (Google Gemini) – w treści pytań nie podawaj danych osobowych.
+- Pytania są przetwarzane przez zewnętrznego dostawcę modelu językowego (OpenRouter, który przekazuje je wybranemu modelowi) – w treści pytań nie podawaj danych osobowych.
 """
 )
 
