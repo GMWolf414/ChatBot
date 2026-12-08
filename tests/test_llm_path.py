@@ -1,4 +1,4 @@
-"""Ścieżka RAG + Gemini: prawdziwe SDK google-genai rozmawia z lokalnym, fałszywym serwerem (tests/fake_llm.py)."""
+"""Ścieżka RAG + model: prawdziwy klient OpenRouter rozmawia z lokalnym, fałszywym serwerem (tests/fake_openrouter.py)."""
 import time
 
 from chatbot.llm import LLMError, get_client
@@ -18,7 +18,7 @@ def test_streaming_answer_with_sources(llm_pipeline, fake_llm):
     assert "Zatwierdzone informacje" in system and "[W4]" in system and "Dzisiejsza data" in system
     assert "<pytanie_uzytkownika>Ile mam czasu na rejestrację auta?</pytanie_uzytkownika>" in body["messages"][-1]["content"]
     assert body["temperature"] == 0.2           # parametry wersji A promptu
-    assert body["max_tokens"] >= 450 and body["model"] == "google/gemini-2.5-flash"
+    assert body["max_tokens"] >= 450 and body["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
 
 
 def test_api_key_never_leaves_in_body_or_logs(llm_pipeline, fake_llm):
@@ -77,18 +77,28 @@ def test_timeout_triggers_fallback_within_budget(llm_pipeline, storage):
     assert time.time() - t0 < 4.5
 
 
-def test_reasoning_is_disabled_and_retried_without_it_when_model_rejects(llm_pipeline, storage, fake_llm):
+def test_reasoning_is_disabled_by_default(llm_pipeline, fake_llm):
     rep, _, _ = ask(llm_pipeline, "Opłata za tablice")
-    assert rep.route == "llm" and fake_llm.requests[-1]["body"]["reasoning"] == {"enabled": False}      # domyślnie: bez rozumowania
-    storage.set_setting("model", "vendor/reasoning-reject")
-    fake_llm.requests.clear()
+    assert rep.route == "llm" and fake_llm.requests[-1]["body"]["reasoning"] == {"enabled": False}
+
+
+def _reasoning_sent(fake, model):
+    return [r["body"].get("reasoning") for r in fake.requests if r["body"].get("model") == model]
+
+
+def test_reasoning_variants_degrade_step_by_step_and_are_remembered(llm_pipeline, storage, fake_llm):
+    # model nie pozwala wyłączyć rozumowania → niskie
+    storage.set_setting("model", "vendor/reasoning-nodisable")
     rep, _, _ = ask(llm_pipeline, "Opłata za tablice")
     assert rep.route == "llm"
-    sent = [("reasoning" in r["body"]) for r in fake_llm.requests if r["body"].get("model") == "vendor/reasoning-reject"]
-    assert sent[:2] == [True, False]
-    ask(llm_pipeline, "Opłata za tablice")                          # wariant zapamiętany – bez ponownej próby z parametrem
-    sent = [("reasoning" in r["body"]) for r in fake_llm.requests if r["body"].get("model") == "vendor/reasoning-reject"]
-    assert sent[-1] is False and len(sent) == 3
+    assert _reasoning_sent(fake_llm, "vendor/reasoning-nodisable")[:2] == [{"enabled": False}, {"effort": "low"}]
+    ask(llm_pipeline, "Opłata za tablice")                          # wariant zapamiętany – bez ponownej próby z wyłączeniem
+    assert _reasoning_sent(fake_llm, "vendor/reasoning-nodisable")[-1] == {"effort": "low"} and len(_reasoning_sent(fake_llm, "vendor/reasoning-nodisable")) == 3
+    # model nie przyjmuje parametru w ogóle → zapytanie bez niego
+    storage.set_setting("model", "vendor/reasoning-reject")
+    rep, _, _ = ask(llm_pipeline, "Opłata za tablice")
+    assert rep.route == "llm"
+    assert _reasoning_sent(fake_llm, "vendor/reasoning-reject") == [{"enabled": False}, {"effort": "low"}, None]
 
 
 def test_daily_cap_degrades_to_no_model(llm_pipeline, storage):
@@ -130,7 +140,7 @@ def test_embeddings_hybrid_retrieval_and_circuit_breaker(llm_pipeline, storage, 
 
 
 def test_ping(llm_pipeline):
-    ok, ms, detail = get_client().ping("google/gemini-2.5-flash")
+    ok, ms, detail = get_client().ping("nvidia/nemotron-3-ultra-550b-a55b")
     assert ok and ms >= 0 and "model" in detail
 
 
@@ -159,17 +169,17 @@ def test_legacy_gemini_model_names_are_replaced_by_defaults(llm_pipeline, storag
     storage.set_setting("fallback_model", "gemini-2.5-flash-lite")
     storage.set_setting("embedding_model", "gemini-embedding-001")
     rt = llm_pipeline.runtime()
-    assert rt["model"] == "google/gemini-2.5-flash" and rt["fallback_model"] == "google/gemini-2.5-flash-lite"
+    assert rt["model"] == "nvidia/nemotron-3-ultra-550b-a55b" and rt["fallback_model"] == "nvidia/nemotron-3-ultra-550b-a55b:free"
     assert rt["embedding_model"] == "openai/text-embedding-3-small"
     rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta?")
-    assert rep.route == "llm" and fake_llm.requests[-1]["body"]["model"] == "google/gemini-2.5-flash"
+    assert rep.route == "llm" and fake_llm.requests[-1]["body"]["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
 
 
 def test_overloaded_model_switches_to_default_fallback_automatically(llm_pipeline, fake_llm):
-    """503 na modelu głównym → domyślny model zapasowy (google/gemini-2.5-flash-lite)."""
+    """503 na modelu głównym → domyślny model zapasowy (nvidia/nemotron-3-ultra-550b-a55b:free)."""
     rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __503__")
-    assert rep.route == "llm" and rep.model == "google/gemini-2.5-flash-lite"
-    ok, _, _ = get_client().ping("google/gemini-2.5-flash")
+    assert rep.route == "llm" and rep.model == "nvidia/nemotron-3-ultra-550b-a55b:free"
+    ok, _, _ = get_client().ping("nvidia/nemotron-3-ultra-550b-a55b")
     assert ok
 
 
@@ -181,7 +191,7 @@ def test_overload_everywhere_still_gives_fallback_message(llm_pipeline):
 def test_no_credits_is_reported_as_quota(llm_pipeline):
     rep, _, _ = ask(llm_pipeline, "Ile mam czasu na rejestrację auta? __402__")
     assert rep.route == "fallback" and "llm:quota" in rep.flags
-    ok, _, detail = get_client().ping("google/gemini-2.5-flash")
+    ok, _, detail = get_client().ping("nvidia/nemotron-3-ultra-550b-a55b")
     assert ok
 
 

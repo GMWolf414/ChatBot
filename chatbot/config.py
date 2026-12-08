@@ -164,14 +164,14 @@ class SettingSpec:
     group: str = "Ogólne"
 
 
-DEFAULT_MODEL = "google/gemini-2.5-flash"
-DEFAULT_FALLBACK_MODEL = "google/gemini-2.5-flash-lite"
+DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+DEFAULT_FALLBACK_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 DEFAULT_EMBEDDING_MODEL = "openai/text-embedding-3-small"
 
 SETTINGS: list[SettingSpec] = [
     # --- model językowy
     SettingSpec("model", get_secret("OPENROUTER_MODEL", DEFAULT_MODEL), "Model (OpenRouter)",
-                "Nazwa w formacie dostawca/model, np. google/gemini-2.5-flash, openai/gpt-4o-mini, anthropic/claude-haiku-4.5 "
+                "Nazwa w formacie dostawca/model, np. nvidia/nemotron-3-ultra-550b-a55b, openai/gpt-4o-mini, anthropic/claude-haiku-4.5 "
                 "(lista: openrouter.ai/models). Domyślnie z OPENROUTER_MODEL w .env.",
                 group="Model językowy"),
     SettingSpec("fallback_model", get_secret("OPENROUTER_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL), "Model zapasowy",

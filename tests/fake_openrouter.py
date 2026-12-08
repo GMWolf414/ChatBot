@@ -4,7 +4,7 @@ Mówi protokołem API zgodnym z OpenAI (POST /chat/completions ze strumieniem SS
 więc prawdziwy klient `chatbot.llm.OpenRouterClient` przechodzi całą ścieżkę: serializacja → HTTP → strumień SSE → parsowanie.
 
 Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
-  __TIMEOUT__   – odpowiedź po 20 s (test limitu czasu)      __503__     – błąd 503 (test modelu zapasowego; „lite” i „fallback” działają)  __503ALL__ – 503 na każdym modelu
+  __TIMEOUT__   – odpowiedź po 20 s (test limitu czasu)      __503__     – błąd 503 (test modelu zapasowego; warianty „:free” i „fallback” działają)  __503ALL__ – 503 na każdym modelu
   __HALLUC__    – odpowiedź z kwotą spoza bazy wiedzy         __LEAK__    – odpowiedź ujawniająca prompt
   __EMOJI__     – odpowiedź z emotikonem                      __LINK__    – odpowiedź ze zmyślonym linkiem
   __401__       – błąd klucza API (401)                       __402__     – brak środków na koncie (402)      __MIDERR__ – błąd w trakcie strumienia (HTTP 200 + zdarzenie error)
@@ -12,7 +12,7 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
   __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]])
 Model o nazwie zawierającej „missing” zwraca 404 („No endpoints found”).
-Model o nazwie zawierającej „reasoning-reject” odrzuca parametr `reasoning` (test wariantów rozumowania).
+Model „reasoning-reject” odrzuca parametr `reasoning`; model „reasoning-nodisable” odrzuca tylko jego wyłączenie (test wariantów rozumowania).
 """
 from __future__ import annotations
 
@@ -108,8 +108,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._err(402, "Insufficient credits. Add more using https://openrouter.ai/credits")
         if "__503ALL__" in user:
             return self._err(503, "Provider returned error: the model is currently experiencing high demand.")
-        if "__503__" in user and "fallback" not in model and "flash-lite" not in model:
+        if "__503__" in user and "fallback" not in model and ":free" not in model:
             return self._err(503, "Provider returned error: the model is overloaded.")
+        if "reasoning-nodisable" in model and (body.get("reasoning") or {}).get("enabled") is False:
+            return self._err(400, "Reasoning is mandatory for this endpoint and cannot be disabled.")
         if "reasoning-reject" in model and "reasoning" in body:
             return self._err(400, "Reasoning is mandatory for this endpoint and cannot be disabled.")
         if "__TIMEOUT__" in user:

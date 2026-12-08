@@ -1,6 +1,6 @@
 # Asystent rejestracji samochodu — AC Pajace
 
-Chatbot w **Streamlit** z modelem językowym wywoływanym przez **OpenRouter** (domyślnie Google Gemini 2.5 Flash), który pomaga właścicielom aut w formalnościach po zakupie:
+Chatbot w **Streamlit** z modelem językowym wywoływanym przez **OpenRouter** (domyślnie NVIDIA Nemotron 3 Ultra), który pomaga właścicielom aut w formalnościach po zakupie:
 dokumenty do rejestracji, opłaty i tablice, terminy (30 dni / 14 dni), właściwy urząd, pełnomocnik, odbiór dowodu,
 podatek **PCC-3** i **akcyza** — dla auta kupionego w Polsce, sprowadzonego z UE i spoza UE.
 
@@ -72,8 +72,8 @@ Logowanie: porównanie w stałym czasie, blokada po 5 błędnych próbach w 10 m
 | Zmienna | Opis |
 |---|---|
 | `OPENROUTER_API_KEY` | klucz API OpenRouter (puste = tryb bez modelu) |
-| `OPENROUTER_MODEL` | domyślnie `google/gemini-2.5-flash`; format `dostawca/model`, np. `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5` (lista: <https://openrouter.ai/models>) |
-| `OPENROUTER_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd (przeciążenie 503, limit 429, brak środków 402). Domyślnie `google/gemini-2.5-flash-lite` (wyłączysz go w panelu: Ustawienia → Model zapasowy → puste) |
+| `OPENROUTER_MODEL` | domyślnie `nvidia/nemotron-3-ultra-550b-a55b`; format `dostawca/model`, np. `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5` (lista: <https://openrouter.ai/models>) |
+| `OPENROUTER_FALLBACK_MODEL` | model zapasowy, gdy główny zwróci błąd (przeciążenie 503, limit 429, brak środków 402). Domyślnie `nvidia/nemotron-3-ultra-550b-a55b:free` — wariant darmowy (wyłączysz go w panelu: Ustawienia → Model zapasowy → puste) |
 | `OPENROUTER_EMBEDDING_MODEL` | domyślnie `openai/text-embedding-3-small` (wyszukiwanie semantyczne; przy awarii automatycznie wyszukiwanie leksykalne) |
 | `OPENROUTER_BASE_URL` | opcjonalny własny adres API (domyślnie `https://openrouter.ai/api/v1`; np. serwer pośredniczący / testowy) |
 | `ADMIN_PASSWORD_HASH` / `ADMIN_PASSWORD` | hasło do panelu (skrót ma pierwszeństwo) |
@@ -181,12 +181,12 @@ Szczegółowa zgodność z historyjkami, ADR-ami i NFR: **[`docs/ZGODNOSC_Z_WYMA
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 246 testów, ok. 15 s, bez klucza API i bez internetu
+pytest                 # 247 testów, ok. 15 s, bez klucza API i bez internetu
 ```
 
 Ścieżka z modelem jest testowana na **prawdziwym kliencie OpenRouter** skierowanym na lokalny, fałszywy serwer
 (`tests/fake_openrouter.py`, protokół zgodny z OpenAI): streaming SSE, błędy 401/402/503, limit czasu, model zapasowy, odrzucenie
-parametru `reasoning`, zabezpieczenia wyjścia, tryb wiedzy ogólnej, embeddingi. Fałszywy serwer możesz też uruchomić ręcznie
+parametru `reasoning` (kolejno: wyłączone → niskie → pominięte), zabezpieczenia wyjścia, tryb wiedzy ogólnej, embeddingi. Fałszywy serwer możesz też uruchomić ręcznie
 (`python tests/fake_openrouter.py 8765` + `OPENROUTER_BASE_URL=http://127.0.0.1:8765/api/v1`), aby oglądać aplikację bez prawdziwego klucza.
 
 ---
@@ -199,7 +199,7 @@ parametru `reasoning`, zabezpieczenia wyjścia, tryb wiedzy ogólnej, embeddingi
 |---|---|---|
 | 1 | Baza wiedzy | Fakty **W1–W7** są „źródłem prawdy” dla szablonów i kalkulatorów. Mają datę ważności **31.12.2026** — panel ostrzega o wygasaniu 30 dni wcześniej. W prompcie A lista zwolnionych z opłaty za pełnomocnictwo jest krótsza niż w W6 (brak dziadków i wnuków) — aplikacja używa W6. |
 | 2 | Prompt | Domyślna jest wersja **A** (bazowa). Wersję B i losowy przydział A/B włączysz w panelu (Prompty). |
-| 3 | Modele OpenRouter | Nazwy modeli (`google/gemini-2.5-flash`, `openai/text-embedding-3-small`) zmieniają się w czasie — gdy dostawca je wycofa, zmień je w `.env` lub w panelu. Wywołania są płatne według cennika OpenRouter — pilnuj salda i dziennego limitu zapytań w panelu. Brak modelu embeddingów nie psuje działania (wyszukiwanie przechodzi na leksykalne). |
+| 3 | Modele OpenRouter | Nazwy modeli (`nvidia/nemotron-3-ultra-550b-a55b`, `openai/text-embedding-3-small`) zmieniają się w czasie — gdy dostawca je wycofa, zmień je w `.env` lub w panelu. Wywołania są płatne według cennika OpenRouter — pilnuj salda i dziennego limitu zapytań w panelu. Brak modelu embeddingów nie psuje działania (wyszukiwanie przechodzi na leksykalne). |
 | 4 | „Pracownia pamięci” `sc2` | `wait 1.5`, `typing`, `rewrite`, `start 20` zinterpretowano jako: wskaźnik „Asystent pisze…”, przeformułowanie zapytania na podstawie slotów i ostatniego tematu oraz okno 20 ostatnich wiadomości. Sztucznego opóźnienia 1,5 s **nie** dodano (pogarszałoby czas odpowiedzi). |
 | 5 | Kontakt | Adres z Waszych plików (`rejestracja.pomoc@urzad.example.pl`) jest tymczasowy — zmień go w panelu lub w `.env`. |
 | 6 | Zakres | Poza zakresem (wymaga integracji): podgląd wolnych terminów i statusu sprawy na żywo (US_004, US_020 — asystent mówi, że nie ma dostępu) oraz wspólny magazyn sesji (ADR-004, „proponowana”). |

@@ -1,13 +1,14 @@
 """Klient OpenRouter (API zgodne z OpenAI): strumieniowanie odpowiedzi, limit czasu, model zapasowy, embeddingi.
 
 Klucz API pochodzi wyłącznie z .env / zmiennych środowiskowych albo ze st.secrets (patrz config.openrouter_api_key).
-Modele wskazuje się nazwą w formacie `dostawca/model`, np. `google/gemini-2.5-flash`, `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5`.
+Modele wskazuje się nazwą w formacie `dostawca/model`, np. `nvidia/nemotron-3-ultra-550b-a55b`, `openai/gpt-4o-mini`, `anthropic/claude-haiku-4.5`.
 
 Wymagania pozafunkcjonalne realizowane tutaj:
   * pierwsze słowa odpowiedzi widoczne szybko → odpowiedź jest strumieniowana (SSE, `stream: true`),
   * limit oczekiwania na model (domyślnie 15 s) → LLMError("timeout") → komunikat awaryjny w pipeline,
   * odporność na przeciążenie: ponowienie, a potem model zapasowy (ustawienie „Model zapasowy”),
-  * rozumowanie modelu jest wyłączane (oszczędza tokeny i czas); gdy model tego nie dopuszcza – automatycznie pomijane.
+  * rozumowanie modelu (Nemotron i inne modele „myślące”) jest wyłączane, a gdy model tego nie dopuszcza – ograniczane do niskiego;
+    gdy i to zostanie odrzucone – zapytanie idzie bez parametru `reasoning`. Udany wariant jest zapamiętywany per model.
 """
 from __future__ import annotations
 
@@ -23,6 +24,12 @@ import requests
 from .config import openrouter_api_key, openrouter_base_url
 
 APP_TITLE = "Asystent rejestracji samochodu"
+# Warianty parametru `reasoning` (OpenRouter) w kolejności prób; model „myślący” bez nich zużywa limit tokenów i czas na rozumowanie.
+REASONING_VARIANTS: list[tuple[str, dict]] = [
+    ("wyłączone", {"reasoning": {"enabled": False}}),
+    ("niskie", {"reasoning": {"effort": "low"}}),
+    ("domyślne", {}),
+]
 
 
 class LLMError(Exception):
@@ -95,7 +102,7 @@ class OpenRouterClient:
     def __init__(self, api_key: str, base_url: str = ""):
         self.api_key = api_key
         self.base_url = (base_url or "https://openrouter.ai/api/v1").rstrip("/")
-        self._no_reasoning_off: set[str] = set()   # modele, które odrzuciły wyłączenie rozumowania
+        self._reasoning_ok: dict[str, int] = {}   # model -> indeks działającego wariantu rozumowania (REASONING_VARIANTS)
         self.session = requests.Session()
 
     @property
@@ -137,29 +144,29 @@ class OpenRouterClient:
         raise last or LLMError("unknown", "brak odpowiedzi")
 
     def _stream_reasoning(self, model, system, contents, temperature, max_tokens, timeout_s, info, deadline, first_deadline):
-        """Najpierw z wyłączonym rozumowaniem; gdy model to odrzuci (np. rozumowanie obowiązkowe) – ponownie bez tego parametru."""
-        variants = [False] if model in self._no_reasoning_off else [True, False]
-        for i, off in enumerate(variants):
+        """Kolejno: rozumowanie wyłączone → niskie → parametr pominięty. Przejście dalej tylko, gdy model odrzucił parametr (400 z „reason…”)."""
+        start = self._reasoning_ok.get(model, 0)
+        for i in range(start, len(REASONING_VARIANTS)):
+            label, extra = REASONING_VARIANTS[i]
             yielded = False
             try:
-                for chunk in self._stream_once(model, system, contents, temperature, max_tokens, timeout_s, info, off, deadline, first_deadline):
+                for chunk in self._stream_once(model, system, contents, temperature, max_tokens, timeout_s, info, extra, deadline, first_deadline):
                     yielded = True
                     yield chunk
-                info.reasoning = "wyłączone" if off else "domyślne"
+                self._reasoning_ok[model] = i
+                info.reasoning = label
                 return
             except LLMError as e:
-                if not yielded and off and e.kind == "bad_request" and "reason" in e.message.lower() and i + 1 < len(variants):
-                    self._no_reasoning_off.add(model)
+                if not yielded and extra and e.kind == "bad_request" and "reason" in e.message.lower() and i + 1 < len(REASONING_VARIANTS):
                     continue
                 raise
 
-    def _stream_once(self, model, system, contents, temperature, max_tokens, timeout_s, info, reasoning_off, deadline, first_deadline):
+    def _stream_once(self, model, system, contents, temperature, max_tokens, timeout_s, info, extra, deadline, first_deadline):
         q: queue.Queue = queue.Queue()
         stop = threading.Event()
         body: dict = {"model": model, "messages": self._messages(system, contents), "stream": True,
                       "temperature": temperature, "max_tokens": max_tokens}
-        if reasoning_off:
-            body["reasoning"] = {"enabled": False}
+        body.update(extra)
         holder: dict = {}
 
         def worker():
