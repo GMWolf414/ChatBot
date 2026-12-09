@@ -174,6 +174,7 @@ i do testów (`tests/test_security_bypass.py`, zakładka **Testy** w panelu).
 | `views/`, `admin_panel/`, `app.py` | interfejs Streamlit |
 
 Szczegółowa zgodność z historyjkami, ADR-ami i NFR: **[`docs/ZGODNOSC_Z_WYMAGANIAMI.md`](docs/ZGODNOSC_Z_WYMAGANIAMI.md)**.
+Opis techniczny (architektura, konfiguracja, klient OpenRouter, zabezpieczenia, baza danych, testy, wdrożenie): **[`docs/DOKUMENTACJA_TECHNICZNA.md`](docs/DOKUMENTACJA_TECHNICZNA.md)**.
 
 ---
 
