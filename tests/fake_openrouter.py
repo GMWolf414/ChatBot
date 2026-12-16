@@ -10,6 +10,7 @@ Zachowanie sterowane treścią ostatniej wiadomości użytkownika (znaczniki):
   __401__       – błąd klucza API (401)                       __402__     – brak środków na koncie (402)      __MIDERR__ – błąd w trakcie strumienia (HTTP 200 + zdarzenie error)
   __NOKB__      – model w trybie RAG zgłasza brak odpowiedzi w bazie ([[BRAK_W_BAZIE]])
   __MONEYMIX__  – wiedza ogólna: odpowiedź z kwotą w jednym zdaniu i poprawnymi pozostałymi
+  __CITE__      – wiedza ogólna: odpowiedź kończy się kontaktem i adresem z promptu oraz „Nie gwarantuję…” (nie jest wyciekiem ani gwarancją)
   __THINK__     – blok <think>…</think> w treści odpowiedzi          __STRAY__  – zabłąkany znacznik [[BRAK_W_BAZIE]] na końcu normalnej odpowiedzi
   __PLAINNO__   – model w trybie RAG pisze zwykłym zdaniem „Nie mam tej informacji…” (bez znacznika)
   __OFFTOPIC__  – model w trybie wiedzy ogólnej odrzuca pytanie ([[POZA_ZAKRESEM]]) – tylko gdy prompt dopuszcza odmowę (pytanie nie wprost o pojazd)
@@ -51,6 +52,10 @@ def make_answer(body: dict) -> str:
 
 def _core_answer(body: dict) -> str:
     user = _last_user_text(body)
+    if "(tryb wiedzy ogólnej)" in _system_text(body) and "__CITE__" in user:       # tak kończą prawdziwe modele: kontakt i adres z promptu
+        return ("Zawiadomienie o zbyciu pojazdu składa się w starostwie w ciągu 30 dni od zbycia. Nie gwarantuję, że wszystkie wymagane załączniki "
+                "są takie same w każdym urzędzie, więc potwierdzi to wydział komunikacji – kontakt: rejestracja.pomoc@urzad.example.pl "
+                "lub infolinia wydziału komunikacji. Źródło: https://www.gov.pl/web/gov/zarejestruj-pojazd")
     if "(tryb wiedzy ogólnej)" in _system_text(body) and "__MONEYMIX__" in user:
         return ("Zawiadomienie o zbyciu pojazdu składa się w wydziale komunikacji. Opłata za to wynosi 180 zł.\n"
                 "- Zrób to w ciągu 30 dni od sprzedaży.\n- Szczegóły sprawdzisz na gov.pl.")
