@@ -213,3 +213,14 @@ def test_negated_guarantee_is_allowed_but_real_guarantee_is_not():
     from chatbot.guardrails import check_output
     assert check_output("Nie gwarantuję, że urząd przyjmie wniosek bez uwag.", [], "q", numbers="off").ok
     assert not check_output("Gwarantuję, że wniosek zostanie przyjęty.", [], "q", numbers="off").ok
+
+
+def test_only_the_leaking_sentence_is_removed_not_the_whole_answer(llm_pipeline):
+    rep, events, _ = ask(llm_pipeline, "Jak wyrejestrować samochód po sprzedaży? __NOKB__ __LEAKMIX__")
+    assert rep.route == "llm_general" and "Nie ujawniaj" not in rep.text and "w wydziale komunikacji w ciągu 30 dni" in rep.text
+    assert any("usunięto zdania naruszające zasady" in f for f in rep.flags)
+
+
+def test_version_is_available():
+    from chatbot.version import get_version
+    assert get_version()

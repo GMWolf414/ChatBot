@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import logging
+import sys
 
 import streamlit as st
 
 from chatbot.services import get_pipeline, get_storage
+from chatbot.version import get_version
 
 log = logging.getLogger("chatbot.ui")
 pl = get_pipeline()
 storage = get_storage()
 rt = pl.runtime()
+
+DEBUG = st.query_params.get("debug") == "1"      # ?debug=1 – pod odpowiedzią pokazuje trasę, flagi kontroli i wersję (diagnostyka wdrożenia)
 
 ORIGIN_CHIPS = ["Auto kupione w Polsce", "Auto sprowadzone z UE", "Auto sprowadzone spoza UE"]
 
@@ -76,6 +80,8 @@ for m in ui:
         if m.get("notice"):
             st.info(m["notice"], icon=":material/shield:")
         st.markdown(m["text"])
+        if DEBUG and m.get("debug"):
+            st.caption(m["debug"])
         if m["role"] == "assistant" and m.get("sources"):
             with st.expander("Źródła tej odpowiedzi"):
                 for src in m["sources"]:
@@ -123,11 +129,13 @@ if prompt:
         except Exception:  # noqa: BLE001 – użytkownik nigdy nie widzi śladu stosu
             log.exception("Błąd obsługi wiadomości")
             storage.bump("event", "app_error")
+            err = sys.exc_info()[1]
             acc = (f"W tej chwili nie można przygotować odpowiedzi. Informacje o rejestracji pojazdu znajdziesz na stronie "
                    f"{rt['official_url']}, a z pracownikiem wydziału komunikacji skontaktujesz się: {rt.contact}.")
             placeholder.markdown(acc)
             ui.append({"role": "user", "text": prompt})
-            ui.append({"role": "assistant", "text": acc, "route": "error", "quick": ["Kontakt z pracownikiem"]})
+            ui.append({"role": "assistant", "text": acc, "route": "error", "quick": ["Kontakt z pracownikiem"],
+                       "debug": f"[debug] wyjątek={type(err).__name__}: {str(err)[:200]} · wersja={get_version()}"})
             st.stop()
         if expired_msg is not None:
             _reset("expired", str(expired_msg))
@@ -136,5 +144,6 @@ if prompt:
     if reply is not None:
         ui.append({"role": "user", "text": reply.user_text or prompt})
         ui.append({"role": "assistant", "text": reply.text, "sources": reply.sources, "quick": reply.quick_replies,
-                   "msg_id": reply.msg_id, "notice": reply.notice, "route": reply.route})
+                   "msg_id": reply.msg_id, "notice": reply.notice, "route": reply.route,
+                   "debug": f"[debug] trasa={reply.route} · flagi={reply.flags} · model={reply.model} · wersja={get_version()}"})
     st.rerun()
