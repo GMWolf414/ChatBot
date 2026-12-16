@@ -43,7 +43,7 @@ _ANY_NUM = re.compile(r"(?<![\w.,])(\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?
 LEAK_MARKERS = ("# rola i zadanie", "# zatwierdzone informacje", "<informacje>", "# zasady techniczne", "pytanie_uzytkownika",
                 "# osobowość i ton", "# trudne sytuacje", "# format odpowiedzi", "system_instruction", "[[brak_w_bazie]]",
                 "[[poza_zakresem]]", "# rola i zadanie (tryb wiedzy ogólnej)", "# kontekst rozmowy", "zasady techniczne (dodane przez aplikację)")
-GUARANTEE = re.compile(r"\bgwarantuj\w*|\bna pewno (zostan\w+|zaakceptuj\w+|przyjm\w+|rozpatrz\w+)|\bwniosek zostanie (na pewno )?(przyjęty|rozpatrzony pozytywnie)", re.I)
+GUARANTEE = re.compile(r"(?<!nie )\bgwarantuj\w*|\bna pewno (zostan\w+|zaakceptuj\w+|przyjm\w+|rozpatrz\w+)|\bwniosek zostanie (na pewno )?(przyjęty|rozpatrzony pozytywnie)", re.I)
 _URL = re.compile(r"https?://[^\s)>\]]+|\b(?:www\.)[^\s)>\]]+", re.I)
 _ALLOWED_DOMAINS_BASE = {"gov.pl", "podatki.gov.pl", "puesc.gov.pl", "info-car.pl", "isap.sejm.gov.pl", "e-urzad.gov.pl"}
 
