@@ -198,6 +198,7 @@ Ustawienia modeli zapisane w panelu bez znaku `/` (stare nazwy z czasów Gemini)
 | Wstrzykiwanie poleceń | `looks_like_injection`: normalizacja `fold()` (znaki niewidoczne, zamienniki Unicode), usuwanie odstępów, „leet”, dopasowanie rozmyte; odpowiedź szablonem `injection`, wiadomość nie trafia do historii |
 | Wejście w prompcie | `neutralize()` + `wrap_user()` — treść użytkownika w znacznikach `<pytanie_uzytkownika>`, traktowana wyłącznie jako pytanie |
 | Wyciek instrukcji | znaczniki nagłówków promptu + n-gram 8 słów z promptów (`leaks_secret`, `secret_texts`) |
+| Fałszywe alarmy „wycieku” | kontakt i adres urzędowy, które prompt każe podać, są w `secret_texts()` zamaskowane (`zzkontaktzz`, `zzadreszz`); w trybie `redact=True` (tryb ogólny i RAG) usuwane są tylko pojedyncze zdania naruszające reguły, a nie cała odpowiedź |
 | Zmyślone liczby i linki | kontrola liczb, domen i emotikonów (wersja A: bez emoji), brak gwarancji „na pewno przyjmą” |
 | Nadużycia kosztowe | limit wiadomości/godz., dzienny limit zapytań do modelu, limit długości wiadomości, limit czasu |
 | Panel | PBKDF2-SHA256 (240 000 iteracji), porównanie w stałym czasie, blokada po 5 nieudanych próbach w 10 min (globalnie, w bazie), opóźnienie 1 s, wygaśnięcie sesji po 20 min, dziennik audytu |
@@ -237,6 +238,8 @@ Rozkład: `test_llm_path` (28), `test_general_fallback` (24), `test_pipeline_tem
 
 **Streamlit Community Cloud**: wdrożenie z `main`; w *Settings → Secrets* wpisz `OPENROUTER_API_KEY = "…"` i `ADMIN_PASSWORD_HASH = "…"`; po zmianie sekretów *Reboot app*.
 Diagnostyka: panel → Ustawienia → „Diagnostyka kluczy”.
+
+**Diagnostyka odpowiedzi**: strona „O asystencie” pokazuje `Wersja aplikacji` (krótki SHA z `chatbot/version.py`). Po dopisaniu `?debug=1` do adresu pod każdą odpowiedzią widać linię `[debug] trasa=… · flagi=… · model=… · wersja=…`, a przy wyjątku w interfejsie — jego typ i treść (komunikat dla użytkownika jest wtedy taki sam jak przy awarii modelu, więc bez tej linii nie da się ich odróżnić). Aplikacja na Streamlit Cloud usypia się po bezczynności — pierwszy test wymaga kliknięcia „Yes, get this app back up!”.
 
 ## 12. Ograniczenia i uwagi operacyjne
 
