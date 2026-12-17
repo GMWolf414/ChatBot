@@ -4,6 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from chatbot.services import get_pipeline, get_storage
+from chatbot.version import get_version
 
 pl = get_pipeline()
 storage = get_storage()
@@ -61,6 +62,8 @@ with st.expander("Zatwierdzone informacje (baza wiedzy)"):
 st.header("Dostępność")
 st.markdown("Wszystkie elementy czatu (pole pytania, przyciski, lista odpowiedzi) obsłużysz samą klawiaturą (Tab, Enter, Spacja). "
             "Interfejs używa jasnego motywu o wysokim kontraście tekstu.")
+
+st.caption(f"Wersja aplikacji: {get_version()}")
 
 st.header("Kontakt")
 st.write(f"{rt['org_name']}: {rt.contact}. Informacje urzędowe: {rt['official_url']}")

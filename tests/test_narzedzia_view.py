@@ -62,3 +62,29 @@ def test_view_checklist_progress_follows_ticks(app):
     boxes[0].check()
     at = at.run()
     assert not at.exception
+
+
+def _chat_app(tmp_path, monkeypatch, debug: bool):
+    from chatbot import services
+    from chatbot.pipeline import Pipeline
+    from chatbot.storage import Storage
+    from streamlit.testing.v1 import AppTest
+
+    st_ = Storage(tmp_path / "chat.db")
+    pl = Pipeline(st_, llm_factory=lambda: None)
+    monkeypatch.setattr(services, "get_storage", lambda: st_)
+    monkeypatch.setattr(services, "get_pipeline", lambda: pl)
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "views" / "chat.py"), default_timeout=30)
+    if debug:
+        at.query_params["debug"] = "1"
+    return at
+
+
+def test_chat_view_shows_debug_line_only_with_debug_param(tmp_path, monkeypatch):
+    at = _chat_app(tmp_path, monkeypatch, debug=True).run()
+    at.chat_input[0].set_value("Ile mam czasu na rejestrację auta?").run()
+    assert not at.exception
+    assert any("[debug] trasa=" in c.value and "wersja=" in c.value for c in at.caption)
+    at2 = _chat_app(tmp_path, monkeypatch, debug=False).run()
+    at2.chat_input[0].set_value("Ile mam czasu na rejestrację auta?").run()
+    assert not at2.exception and not any("[debug]" in c.value for c in at2.caption)

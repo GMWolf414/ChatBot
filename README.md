@@ -182,7 +182,7 @@ Opis techniczny (architektura, konfiguracja, klient OpenRouter, zabezpieczenia, 
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                 # 267 testów, ok. 15 s, bez klucza API i bez internetu
+pytest                 # 273 testów, ok. 15 s, bez klucza API i bez internetu
 ```
 
 Ścieżka z modelem jest testowana na **prawdziwym kliencie OpenRouter** skierowanym na lokalny, fałszywy serwer

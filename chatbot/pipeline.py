@@ -650,7 +650,7 @@ class Pipeline:
             for total in (tools.REG_DAYS, tools.REG_DAYS_BUSINESS, tools.PCC_DAYS):
                 extra_nums |= {str(abs(n)), str(abs(total - n))}
         check = check_output(acc, facts, text, allowed_domains=domains, allow_emoji=persona.get("emoji", "nigdy") != "nigdy",
-                             extra_text=ctx_text, extra_numbers=extra_nums, secrets=secret_texts(rt), numbers="all_redact")
+                             extra_text=ctx_text, extra_numbers=extra_nums, secrets=secret_texts(rt), numbers="all_redact", redact=True)
         flags: list[str] = []
         if not check.ok:
             # odpowiedź z bazy odrzucona przez kontrolę wyjścia – to NIE jest pytanie nie na temat: model odpowiada jeszcze raz w trybie ogólnym
@@ -744,7 +744,7 @@ class Pipeline:
         if rt["contact_email"] and "@" in rt["contact_email"]:
             domains.add(rt["contact_email"].split("@")[1].lower())
         acc = gate.clean()
-        check = check_output(acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money_redact", secrets=secret_texts(rt))
+        check = check_output(acc, [], text, allowed_domains=domains, allow_emoji=False, numbers="money_redact", secrets=secret_texts(rt), redact=True)
         if not check.ok:
             self._bump(s, "event", "output_guard_blocked")
             if _attempt == 0:                     # odpowiedź odrzucona (pusta / wyciek / gwarancja / same kwoty) → jedna ponowna próba

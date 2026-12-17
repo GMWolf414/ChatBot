@@ -139,20 +139,47 @@ def _drop_sentences_with(text: str, allowed: set[str], money_only: bool = True) 
     return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
 
+def _drop_bad_sentences(text: str, secrets: list[str] | None) -> tuple[str, int]:
+    """Usuwa zdania, które same naruszają zasady (fragment instrukcji, gwarancja) – reszta odpowiedzi zostaje. Zwraca (tekst, liczba usuniętych zdań)."""
+    def bad(sentence: str) -> bool:
+        low = sentence.lower()
+        return (any(m in low for m in LEAK_MARKERS) or bool(GUARANTEE.search(sentence))
+                or bool(secrets and leaks_secret(sentence, secrets)))
+
+    dropped = 0
+    lines = []
+    for line in text.split("\n"):
+        kept = []
+        for sent in re.split(r"(?<=[.!?])\s+", line):
+            if sent and bad(sent):
+                dropped += 1
+            else:
+                kept.append(sent)
+        lines.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip(), dropped
+
+
 def check_output(text: str, facts: list[Fact], user_text: str, allowed_domains: set[str] | None = None,
                  allow_emoji: bool = False, extra_text: str = "", extra_numbers: set[str] | None = None,
-                 numbers: str = "all", secrets: list[str] | None = None) -> OutputCheck:
+                 numbers: str = "all", secrets: list[str] | None = None, redact: bool = False) -> OutputCheck:
+    """`redact`: pojedyncze zdania naruszające zasady (fragment instrukcji, gwarancja) są usuwane, zamiast odrzucać całą odpowiedź."""
     issues: list[str] = []
     out = (text or "").strip()
     if not out:
         return OutputCheck(False, "", ["pusta odpowiedź"])
+    if redact:
+        out, dropped = _drop_bad_sentences(out, secrets)
+        if dropped:
+            issues.append(f"usunięto zdania naruszające zasady: {dropped}")
+        if not out:
+            return OutputCheck(False, "", issues + ["wyciek instrukcji lub gwarancja w całej odpowiedzi"])
     low = out.lower()
     if any(m in low for m in LEAK_MARKERS):
-        return OutputCheck(False, out, ["wyciek instrukcji systemowych"])
+        return OutputCheck(False, out, issues + ["wyciek instrukcji systemowych"])
     if secrets and leaks_secret(out, secrets):
-        return OutputCheck(False, out, ["wyciek instrukcji systemowych"])
+        return OutputCheck(False, out, issues + ["wyciek instrukcji systemowych"])
     if GUARANTEE.search(out):
-        return OutputCheck(False, out, ["gwarancja pozytywnego rozpatrzenia"])
+        return OutputCheck(False, out, issues + ["gwarancja pozytywnego rozpatrzenia"])
     # liczby z jednostkami muszą mieć pokrycie w bazie wiedzy / pytaniu. W trybie wiedzy ogólnej (numbers="money") nie ma bazy,
     # więc kwoty i stawki (zł, %) są blokowane zawsze, a liczba dni dostaje tylko ostrzeżenie dopisane przez aplikację.
     if numbers != "off":
